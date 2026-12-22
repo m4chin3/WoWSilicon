@@ -251,7 +251,8 @@ struct MoPEnvironment {
                 }
                 _ = try LaunchService.cleanWDBIfEnabled(true, at: game)
             }
-            let client = try start("wine", [Self.client], log: log, settings: settings)
+            // The full path lets WineProcessMonitor recognize the running game.
+            let client = try start("wine", [game.appendingPathComponent(Self.client).path], log: log, settings: settings)
             progress("Starting MoP…", client.processIdentifier)
             do {
                 let window = try start("wine", [helper.path], log: log, window: settings.mopOptions.window)

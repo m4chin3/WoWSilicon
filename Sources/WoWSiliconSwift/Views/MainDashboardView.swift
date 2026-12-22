@@ -690,7 +690,7 @@ struct BottomBarView: View {
 
             Spacer(minLength: 20)
 
-            Button(isMoP && isBusy ? "Busy" : "Play", action: onPlay)
+            Button("Play", action: onPlay)
                 .buttonStyle(.play)
                 .disabled(!canPlay || isBusy)
         }
