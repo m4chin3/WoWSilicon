@@ -1,4 +1,4 @@
-APP_NAME := WoWSilicon-MoP
+APP_NAME := WoWSilicon
 BINARY_NAME := WoWSilicon
 BUILD_DIR := $(CURDIR)/.build
 VERSION ?= $(shell /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Packaging/Info.plist)
@@ -7,7 +7,7 @@ DEBUG_BIN := $(BUILD_DIR)/arm64-apple-macosx/debug/$(BINARY_NAME)
 APP_BUNDLE := $(BUILD_DIR)/$(APP_NAME).app
 ARCHIVE_DIR := $(BUILD_DIR)/release-archives
 DMG_STAGING_DIR := $(BUILD_DIR)/dmg-staging
-DMG_PATH := $(ARCHIVE_DIR)/$(APP_NAME)-$(VERSION).dmg
+DMG_PATH := $(ARCHIVE_DIR)/$(APP_NAME)-m4chin3-$(VERSION)-$(BUILD_NUMBER).dmg
 ICON_SRC := Sources/WoWSiliconSwift/Resources/Icons/turtlesilicon_icon.png
 ICONSET := $(BUILD_DIR)/turtle.iconset
 APP_ICON := $(BUILD_DIR)/turtle.icns

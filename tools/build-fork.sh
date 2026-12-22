@@ -3,20 +3,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 base="${WOWSILICON_APP:-/Applications/WoWSilicon.app}/Contents"
-dest="${1:-$PWD/.build/WoWSilicon-MoP.app}"
+dest="${1:-$PWD/.build/WoWSilicon.app}"
 [[ ! -e "$dest" && ! -L "$dest" ]] || { echo "Choose a new .app output path." >&2; exit 1; }
 [[ "$(plutil -extract CFBundleShortVersionString raw "$base/Info.plist")" == 3.2.2 ]]
 [[ "$(plutil -extract runtimeRevision raw "$base/Resources/Wine/share/wowsilicon/runtime-lock.json")" == 17 ]]
 swift build -c release
 bin="$(swift build -c release --show-bin-path)"
 work="$(mktemp -d "$PWD/.build/personal.XXXXXXXX")"
-app="$work/WoWSilicon-MoP.app"
+app="$work/WoWSilicon.app"
 res="$app/Contents/Resources"
 bundle="$res/WoWSilicon-swift_WoWSiliconSwift.bundle"
 patch="$bundle/Patching"
 mkdir -p "$app/Contents/MacOS" "$bundle"
 cp Packaging/Info.plist "$app/Contents/"
 cp "$bin/WoWSilicon" "$app/Contents/MacOS/"
+# Debug entries hold absolute build paths. Keep them out of shared builds.
+strip -S "$app/Contents/MacOS/WoWSilicon"
 for name in Wine Audio turtle.icns; do
     ditto "$base/Resources/$name" "$res/$name"
 done
@@ -33,6 +35,10 @@ HASHES
     )
 }
 verify_fixes
+if grep -rlaF "$HOME/" "$app"; then
+    echo "The app contains paths from this Mac." >&2
+    exit 1
+fi
 # Only sign the outer app. The original loader must keep its own entitlements.
 codesign --sign - --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
