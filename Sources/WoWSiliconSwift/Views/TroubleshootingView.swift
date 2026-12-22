@@ -137,9 +137,10 @@ struct TroubleshootingView: View {
             Text("Debug Log").font(.headline)
             
             HStack {
-                Text("Copy this information for the dev in Discord.")
+                Text("Check the text before you share it. It includes folder paths, file names, your realm and settings. Account names in Config.wtf and environment variable values are hidden. An attached error log is only checked for your Mac username.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Copy to Clipboard", action: viewModel.copyDebugLog)
                     .buttonStyle(.bordered)

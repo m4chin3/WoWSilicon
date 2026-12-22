@@ -368,7 +368,8 @@ enum TroubleshootingService {
             baseLog += "  Auto Delete WDB: \(settings.autoDeleteWdb)\n"
             baseLog += "  Metal HUD: \(settings.enableMetalHud)\n"
             baseLog += "  Show Terminal Normally: \(settings.showTerminalNormally)\n"
-            baseLog += "  Environment Variables: \(settings.environmentVariables)\n"
+            let variables = BundledWineRuntime.parseEnvironmentVariables(settings.environmentVariables).keys.sorted()
+            baseLog += "  Environment Variables: \(variables.isEmpty ? "none" : variables.joined(separator: ", ") + " (values hidden)")\n"
             let gs = settings.graphicsSettings
             baseLog += "  Graphics Backend: \(gs.backend.displayName)\n"
             if version.supportsCustomGraphicsSettings {
@@ -471,7 +472,7 @@ enum TroubleshootingService {
             baseLog += FileManager.default.fileExists(atPath: tweaked.path) ? "WoW_tweaked.exe: ✓ Found\n" : "WoW_tweaked.exe: Not found\n"
             let config = gameURL.appendingPathComponent("WTF", isDirectory: true).appendingPathComponent("Config.wtf")
             if let content = try? String(contentsOf: config) {
-                baseLog += "Config.wtf (WTF):\n\(content)\n"
+                baseLog += "Config.wtf (WTF):\n\(hidingAccountNames(in: content))\n"
             }
             
             fullLog += baseLog
@@ -532,6 +533,15 @@ enum TroubleshootingService {
         }
 
         return (full: fullLog, preview: previewLog)
+    }
+
+    // Covers accountName and the saved account list.
+    static func hidingAccountNames(in config: String) -> String {
+        config.replacingOccurrences(
+            of: #"(?im)^([ \t]*SET[ \t]+account\w*)[ \t]+[^\r\n]*"#,
+            with: "$1 \"[REDACTED]\"",
+            options: .regularExpression
+        )
     }
 
     private static func run(_ components: [String]) -> String? {
