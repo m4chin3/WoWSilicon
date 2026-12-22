@@ -4,56 +4,69 @@ struct ManageProfilesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var rows: [ProfileRow]
     @State private var saveError: String?
+    @State private var pendingRemoval: ProfileRow?
+    @State private var removedIDs: Set<String> = []
     let currentID: String
-    let onSave: ([ProfileRow]) throws -> Void
+    let onSave: ([ProfileRow], Set<String>) throws -> Void
 
-    init(rows: [ProfileRow], currentID: String, onSave: @escaping ([ProfileRow]) throws -> Void) {
+    init(rows: [ProfileRow], currentID: String, onSave: @escaping ([ProfileRow], Set<String>) throws -> Void) {
         _rows = State(initialValue: rows)
         self.currentID = currentID
         self.onSave = onSave
     }
 
-    private var visibleCount: Int { rows.filter { !$0.hidden }.count }
     private var invalidName: Bool { rows.contains { $0.trimmedName.isEmpty } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Manage Profiles").font(.title2.bold())
-            Text("Edit names, drag rows to reorder, or use the eye to hide built-in profiles.")
+            Text("Drag to reorder. Duplicates share game files and keep separate launcher settings.")
                 .foregroundStyle(.secondary)
+            if rows.isEmpty {
+                Text("Save to remove all profiles and return to the creation screen.")
+                    .foregroundStyle(.secondary)
+            }
             List {
                 ForEach($rows) { $row in
                     HStack(spacing: 10) {
                         Image(systemName: "line.3.horizontal")
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
-                        TextField("Profile name", text: $row.name)
-                            .textFieldStyle(.roundedBorder)
-                            .accessibilityLabel("Profile name for \(row.client)")
+                        GameIconView()
+                        VStack(alignment: .leading, spacing: 3) {
+                            TextField("Profile name", text: $row.name)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityLabel("Profile name for \(row.client)")
+                            Text(row.client).font(.caption)
+                                .lineLimit(1)
+                                .foregroundStyle(.secondary)
+                        }
                         if row.id == currentID {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(Color.accentColor)
                                 .help("Current profile")
                         }
-                        Text(row.client).font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 52, alignment: .trailing)
                         HStack(spacing: 6) {
                             moveButton(row, up: true)
                             moveButton(row, up: false)
-                        }
-                        Group {
-                            if row.isDefault {
-                                Button { row.hidden.toggle() } label: {
-                                    Image(systemName: row.hidden ? "eye.slash" : "eye")
-                                }
-                                .disabled(!row.hidden && visibleCount == 1)
-                                .help(row.hidden ? "Show in profile menu" : "Hide from profile menu")
-                                .accessibilityLabel(row.hidden ? "Show \(row.name)" : "Hide \(row.name)")
-                            } else {
-                                Color.clear.frame(height: 1)
+                            Button {
+                                guard let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
+                                let copy = row.duplicate(among: rows)
+                                rows.insert(copy, at: index + 1)
+                            } label: {
+                                Image(systemName: "plus.square.on.square").frame(width: 24)
                             }
-                        }.frame(width: 26)
+                            .disabled(row.trimmedName.isEmpty)
+                            .help("Duplicate profile")
+                            .accessibilityLabel("Duplicate \(row.name)")
+                            Button(role: .destructive) {
+                                pendingRemoval = row
+                            } label: {
+                                Image(systemName: "trash").frame(width: 24)
+                            }
+                            .help("Remove profile")
+                            .accessibilityLabel("Remove \(row.name)")
+                        }
                     }
                     .buttonStyle(.borderless)
                     .padding(.vertical, 5)
@@ -61,39 +74,43 @@ struct ManageProfilesView: View {
                 .onMove { rows.move(fromOffsets: $0, toOffset: $1) }
             }
             .listStyle(.bordered)
-            .frame(height: min(350, CGFloat(rows.count) * 48 + 12))
+            .frame(height: min(310, CGFloat(rows.count) * 64 + 12))
 
             if invalidName {
                 Text("Enter a name for every profile.").foregroundStyle(.red)
             } else if let saveError {
                 Text(saveError).foregroundStyle(.red)
-            } else if rows.contains(where: { $0.id == currentID && $0.hidden }),
-                      let first = rows.first(where: { !$0.hidden }) {
-                Text("Saving will select \(first.name).").lineLimit(1).foregroundStyle(.secondary)
-            } else {
-                Text("Hidden profiles stay here with their settings intact.").foregroundStyle(.secondary)
             }
 
             HStack {
-                Button("Show All") {
-                    for index in rows.indices { rows[index].hidden = false }
-                }.disabled(visibleCount == rows.count)
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
                     do {
-                        try onSave(rows)
+                        try onSave(rows, removedIDs)
                         dismiss()
                     } catch {
                         saveError = error.localizedDescription
                     }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(invalidName || visibleCount == 0)
+                .disabled(invalidName)
             }
         }
         .padding(24)
-        .frame(width: 580)
+        .frame(width: 630)
+        .alert("Remove Profile?", isPresented: Binding(
+            get: { pendingRemoval != nil },
+            set: { if !$0 { pendingRemoval = nil } }
+        ), presenting: pendingRemoval) { row in
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) {
+                if row.sourceID == nil { removedIDs.insert(row.id) }
+                rows.removeAll { $0.id == row.id }
+            }
+        } message: { row in
+            Text("Saving will remove “\(row.name)” and its launcher settings. Game files and Wine bottles will stay in place.")
+        }
     }
 
     private func moveButton(_ row: ProfileRow, up: Bool) -> some View {

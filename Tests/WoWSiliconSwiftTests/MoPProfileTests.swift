@@ -59,7 +59,7 @@ final class MoPProfileTests: XCTestCase {
         XCTAssertEqual(loaded.currentVersion?.gamePath, custom.gamePath)
         XCTAssertEqual(loaded.currentVersion?.isMoP, true)
         XCTAssertFalse(try XCTUnwrap(loaded.currentVersion).supportsDLLLoading)
-        XCTAssertEqual(loaded.versions["pandasilicon"]?.id, "pandasilicon")
-        XCTAssertEqual(loaded.versions["wrathsilicon"]?.wowVersion, "3.3.5a")
+        XCTAssertEqual(loaded.orderedVersions().map(\.id), [custom.id])
+        XCTAssertEqual(loaded.currentVersion?.clientDescription, "Mists of Pandaria · 5.4.8")
     }
 }

@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class GameLaunchCoordinatorTests: XCTestCase {
     func testExistingWineIsDeferredUntilUserDecision() async throws {
-        let version = try XCTUnwrap(VersionManager.defaultVersions[VersionManager.defaultCurrentVersionID])
+        let version = try XCTUnwrap(VersionManager.profileTemplates["vanillasilicon"])
         let coordinator = GameLaunchCoordinator(
             processCountProvider: { 2 },
             gameLauncher: { _ in XCTFail("Preflight must not launch while Wine is running") }
@@ -23,7 +23,7 @@ final class GameLaunchCoordinatorTests: XCTestCase {
     }
 
     func testReadyPreflightAndSuccessfulLaunch() async throws {
-        let version = try XCTUnwrap(VersionManager.defaultVersions[VersionManager.defaultCurrentVersionID])
+        let version = try XCTUnwrap(VersionManager.profileTemplates["vanillasilicon"])
         let launches = LaunchCounter()
         let coordinator = GameLaunchCoordinator(
             processCountProvider: { 0 },
@@ -45,7 +45,7 @@ final class GameLaunchCoordinatorTests: XCTestCase {
     }
 
     func testLaunchErrorsBecomePresentationOutcomes() async throws {
-        let version = try XCTUnwrap(VersionManager.defaultVersions[VersionManager.defaultCurrentVersionID])
+        let version = try XCTUnwrap(VersionManager.profileTemplates["vanillasilicon"])
         let coordinator = GameLaunchCoordinator(
             gameLauncher: { _ in throw LaunchServiceError.versionMismatch("base", "tweaked") }
         )

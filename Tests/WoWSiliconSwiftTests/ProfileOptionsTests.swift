@@ -87,4 +87,50 @@ final class ProfileOptionsTests: XCTestCase {
         XCTAssertEqual(env.environment(window: .fullHD)["MOP_MOVABLE"], "1")
         XCTAssertEqual(env.environment(window: .medium)["MOP_MOVABLE"], "2")
     }
+
+    func testReadingGameValuesIsReadOnlyAndHandlesMissingAndCustomValues() throws {
+        let lines = [
+            "SET farclip \"600\"", "set FARCLIP \"875\"", "SET textureFilteringMode \"5\"",
+            "SET Sound_MusicVolume \"0.40000000596\"", "SET componentTextureLevel \"0\"",
+            "SET unknown \"1\"", "SET gxVSync \"nan\""
+        ]
+        let data = Data(lines.joined(separator: "\r\n").utf8)
+        try data.write(to: env.config)
+        let saved = MoPOptions.gameValues(in: game)
+        XCTAssertEqual(saved["farclip"]?.label, "875")
+        XCTAssertEqual(saved["farclip"]?.index, 1)
+        XCTAssertEqual(saved["Sound_MusicVolume"]?.label, "40%")
+        XCTAssertEqual(saved["textureFilteringMode"]?.label, "16× anisotropic")
+        XCTAssertEqual(saved["textureQuality"]?.label, "Partial")
+        XCTAssertNil(saved["gxVSync"])
+        XCTAssertNil(saved["unknown"])
+        XCTAssertEqual(try Data(contentsOf: env.config), data)
+    }
+
+    func testPandaDefaultsAndWindowModeRoundTrip() throws {
+        var options = try XCTUnwrap(VersionManager.profileTemplates["pandasilicon"]?.settings.mopOptions)
+        XCTAssertEqual(options.window, .borderless)
+        XCTAssertEqual(options.selections["maxFPS"], "100")
+        XCTAssertEqual(options.selections["textureQuality"], "3")
+        XCTAssertEqual(options.selections["textureFilteringMode"], "5")
+        options.isWindowed = true
+        XCTAssertEqual(options.window, .fullHD)
+        options.window = .medium
+        options.isWindowed = false
+        var loaded = try JSONDecoder().decode(MoPOptions.self, from: JSONEncoder().encode(options))
+        loaded.isWindowed = true
+        XCTAssertEqual(loaded.window, .medium)
+        loaded.selections["Sound_MusicVolume"] = "0.8"
+        loaded.selections["maxFPS"] = "30"
+        loaded.restoreDefaults(for: .graphics)
+        XCTAssertEqual(loaded.window, .borderless)
+        XCTAssertEqual(loaded.selections["Sound_MusicVolume"], "0.8")
+        loaded.restoreDefaults(for: .audio)
+        XCTAssertEqual(loaded, MoPOptions.pandaDefaults)
+        try env.prepareDisplay(options: loaded)
+        let saved = MoPOptions.gameValues(in: game)
+        XCTAssertEqual(saved["textureQuality"]?.label, "High")
+        XCTAssertEqual(saved["farclip"]?.label, "600")
+        XCTAssertEqual(saved["gxVSync"]?.label, "Off")
+    }
 }

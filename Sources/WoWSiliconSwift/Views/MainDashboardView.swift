@@ -4,8 +4,10 @@ import AppKit
 struct MainDashboardView: View {
     @ObservedObject var viewModel: MainDashboardViewModel
     @ObservedObject var wineMigration: WineMigrationViewModel
+    @State private var gameIcon: NSImage?
     @State private var showOptionsSheet = false
     @State private var showProfileManager = false
+    @State private var showAddVersionSheet = false
     @State private var showPatchAlert = false
     @State private var patchAlertTitle = "Patching"
     @State private var patchAlertMessage = ""
@@ -16,20 +18,27 @@ struct MainDashboardView: View {
     @State private var addonManagerViewModel: AddonManagerViewModel?
     @State private var modManagerViewModel: ModManagerViewModel?
 
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            DashboardBackgroundView()
-                .ignoresSafeArea()
-
+    @ViewBuilder
+    private var dashboardContent: some View {
+        if viewModel.versions.isEmpty {
+            ContentUnavailableView {
+                Label("Create your first profile", systemImage: "person.crop.circle.badge.plus")
+            } description: {
+                Text("Choose a template and name your profile to get started.")
+            } actions: {
+                Button("Create Profile…") { showAddVersionSheet = true }
+                    .buttonStyle(.borderedProminent)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
             VStack(spacing: 0) {
                 HeaderView(
                     title: viewModel.versionDisplayName,
-                    subtitle: viewModel.subtitleText,
+                    subtitle: viewModel.currentVersion?.clientDescription ?? "",
                     versions: viewModel.versions,
                     currentVersionID: viewModel.currentVersionID,
                     onSelectVersion: viewModel.selectVersion,
-                    onAddVersion: viewModel.addVersion,
-                    onRemoveVersion: viewModel.removeVersion,
+                    onAddVersion: { showAddVersionSheet = true },
                     onManageProfiles: { showProfileManager = true },
                     wantsLauncher: viewModel.currentVersionWantsLauncher,
                     hasLauncher: viewModel.currentVersionHasLauncher,
@@ -101,10 +110,25 @@ struct MainDashboardView: View {
                 .padding(.horizontal, 32)
                 .padding(.bottom, 24)
             }
+        }
+    }
 
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            DashboardBackgroundView()
+                .ignoresSafeArea()
+            dashboardContent
         }
         .task {
             await viewModel.monitorWineProcesses()
+        }
+        .sheet(isPresented: $showAddVersionSheet) {
+            AddVersionSheet { name, baseID, wantsLauncher in
+                showAddVersionSheet = false
+                viewModel.addVersion(name: name, baseID: baseID, wantsLauncher: wantsLauncher)
+            } onCancel: {
+                showAddVersionSheet = false
+            }
         }
         .sheet(isPresented: $showProfileManager) {
             ManageProfilesView(rows: viewModel.profileRows,
@@ -246,6 +270,16 @@ struct MainDashboardView: View {
             PatchingLoadingView()
                 .interactiveDismissDisabled(true)
         }
+        .environment(\.sharedGameIcon, gameIcon)
+        .task(id: viewModel.versions.map(\.gamePath)) {
+            guard gameIcon == nil else { return }
+            let versions = viewModel.versions
+            let data = await Task.detached(priority: .utility) {
+                SharedGameIcon.load(from: versions)
+            }.value
+            guard !Task.isCancelled, let data else { return }
+            gameIcon = NSImage(data: data)
+        }
     }
 }
 
@@ -295,8 +329,7 @@ struct HeaderView: View {
     let versions: [GameVersion]
     let currentVersionID: String
     let onSelectVersion: (String) -> Void
-    let onAddVersion: (String, String, Bool) -> Void
-    let onRemoveVersion: (String) -> Void
+    let onAddVersion: () -> Void
     let onManageProfiles: () -> Void
     let wantsLauncher: Bool
     let hasLauncher: Bool
@@ -308,12 +341,11 @@ struct HeaderView: View {
     let isForceQuittingWine: Bool
     let onForceQuitWine: () -> Void
     @State private var showVersionPicker = false
-    @State private var showAddVersionSheet = false
     @State private var showForceQuitConfirm = false
 
     var body: some View {
         VStack(spacing: 16) {
-            LogoView(currentVersionID: currentVersionID)
+            LogoView()
 
             AppVersionBadge(version: appVersion)
 
@@ -376,32 +408,18 @@ struct HeaderView: View {
                         onManage: {
                             showVersionPicker = false
                             onManageProfiles()
-                        },
-                        onRemove: { id in
-                            showVersionPicker = false
-                            onRemoveVersion(id)
                         }
                     )
                     .frame(width: 302)
                 }
 
-                Button {
-                    showAddVersionSheet = true
-                } label: {
+                Button(action: onAddVersion) {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 22))
                         .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
-                .help("Add a version profile")
-                .sheet(isPresented: $showAddVersionSheet) {
-                    AddVersionSheet { name, baseID, wantsLauncher in
-                        showAddVersionSheet = false
-                        onAddVersion(name, baseID, wantsLauncher)
-                    } onCancel: {
-                        showAddVersionSheet = false
-                    }
-                }
+                .help("Create a profile from a template")
 
                 if wantsLauncher {
                     if hasLauncher {
@@ -426,8 +444,7 @@ struct HeaderView: View {
             }
 
             Text(subtitle)
-                .font(.callout)
-                .italic()
+                .font(.caption.weight(.medium))
                 .foregroundColor(.secondary)
                 .frame(maxWidth: .infinity, alignment: .center)
         }
@@ -541,11 +558,9 @@ struct MainContentView: View {
 }
 
 struct LogoView: View {
-    let currentVersionID: String
-
     var body: some View {
         Group {
-            if let logo = iconImage(for: currentVersionID) {
+            if let logo = turtleIconImage() {
                 Image(nsImage: logo)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -694,17 +709,48 @@ struct StatusLabel: View {
     }
 }
 
+private struct SharedGameIconKey: EnvironmentKey {
+    static var defaultValue: NSImage? { nil }
+}
+
+extension EnvironmentValues {
+    var sharedGameIcon: NSImage? {
+        get { self[SharedGameIconKey.self] }
+        set { self[SharedGameIconKey.self] = newValue }
+    }
+}
+
+struct GameIconView: View {
+    @Environment(\.sharedGameIcon) private var icon
+    var size: CGFloat = 24
+
+    var body: some View {
+        Group {
+            if let icon {
+                Image(nsImage: icon).resizable().scaledToFit()
+            } else {
+                Image(systemName: "gamecontroller.fill")
+                    .resizable().scaledToFit().foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct VersionMenuLabel: View {
     let title: String
 
     var body: some View {
-        HStack {
+        HStack(spacing: 10) {
+            GameIconView()
+                .padding(.leading, 16)
             Text(title)
                 .font(.system(size: 24, weight: .semibold))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(title)
-                .padding(.horizontal, 48)
+                .padding(.trailing, 14)
             Image(systemName: "chevron.down")
                 .font(.headline)
                 .foregroundStyle(.secondary)
@@ -748,13 +794,7 @@ private struct AddVersionSheet: View {
     let onAdd: (String, String, Bool) -> Void
     let onCancel: () -> Void
 
-    private let baseOptions: [(id: String, label: String)] = [
-        ("vanillasilicon", "VanillaSilicon (1.12.1)"),
-        ("burningsilicon", "BurningSilicon (2.4.3)"),
-        ("wrathsilicon", "WrathSilicon (3.3.5a)"),
-        ("pandasilicon", "PandaSilicon (5.4.8)"),
-        (VersionManager.genericD3D9TemplateID, "Non-WoW game (32-bit D3D9)")
-    ]
+    private let templates = VersionManager.templateOrder.compactMap { VersionManager.profileTemplates[$0] }
 
     @State private var customName: String = ""
     @State private var selectedBaseID: String = "vanillasilicon"
@@ -762,7 +802,7 @@ private struct AddVersionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Add Version Profile")
+            Text("Create Profile")
                 .font(.title2)
                 .fontWeight(.semibold)
 
@@ -775,12 +815,16 @@ private struct AddVersionSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Based on")
+                Text("Template")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Picker("", selection: $selectedBaseID) {
-                    ForEach(baseOptions, id: \.id) { option in
-                        Text(option.label).tag(option.id)
+                    ForEach(templates) { option in
+                        HStack(spacing: 7) {
+                            GameIconView(size: 16)
+                            Text(option.displayName)
+                        }
+                        .tag(option.id)
                     }
                 }
                 .pickerStyle(.radioGroup)
@@ -792,7 +836,7 @@ private struct AddVersionSheet: View {
                 }
             }
 
-            if selectedBaseID != VersionManager.genericD3D9TemplateID && selectedBaseID != "pandasilicon" {
+            if VersionManager.profileTemplates[selectedBaseID]?.usesRosettaPatching == true {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -809,17 +853,13 @@ private struct AddVersionSheet: View {
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                Button("Add") {
-                    let name = customName.trimmingCharacters(in: .whitespaces)
+                Button("Create") {
+                    let name = customName.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !name.isEmpty else { return }
-                    onAdd(
-                        name,
-                        selectedBaseID,
-                        VersionManager.profileTemplates[selectedBaseID]?.usesRosettaPatching == true && useLauncher
-                    )
+                    onAdd(name, selectedBaseID, useLauncher)
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(customName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(24)
@@ -834,51 +874,37 @@ private struct VersionPickerPopover: View {
     let currentVersionID: String
     let onSelect: (String) -> Void
     let onManage: () -> Void
-    let onRemove: (String) -> Void
-
-    private let defaultIDs = Set(VersionManager.defaultVersions.keys)
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(versions.enumerated()), id: \.element.id) { index, version in
-                        HStack {
-                            Button {
-                                onSelect(version.id)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(version.displayName)
-                                            .lineLimit(1)
-                                            .help(version.displayName)
-                                            .font(.system(size: 16, weight: version.id == currentVersionID ? .semibold : .regular))
-
-                                        OptimizationIndicator(level: version.optimizationLevel)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                                    if version.id == currentVersionID {
-                                        Image(systemName: "checkmark")
-                                            .foregroundStyle(Color.accentColor)
-                                    }
+                        Button {
+                            onSelect(version.id)
+                        } label: {
+                            HStack(spacing: 10) {
+                                GameIconView()
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(version.displayName)
+                                        .lineLimit(1)
+                                        .help(version.displayName)
+                                        .font(.system(size: 16, weight: version.id == currentVersionID ? .semibold : .regular))
+                                    Text(version.clientDescription)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
                                 }
-                                .padding(.vertical, 8)
-                            }
-                            .buttonStyle(.plain)
-
-                            if !defaultIDs.contains(version.id) {
-                                Button {
-                                    onRemove(version.id)
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                if version.id == currentVersionID {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Color.accentColor)
                                 }
-                                .buttonStyle(.plain)
-                                .padding(.leading, 8)
                             }
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
 
                         if index < versions.count - 1 {
                             Divider()
@@ -898,41 +924,5 @@ private struct VersionPickerPopover: View {
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 16)
-    }
-}
-
-private struct OptimizationIndicator: View {
-    let level: OptimizationLevel
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(color)
-                .frame(width: 8, height: 8)
-            
-            HStack(spacing: 4) {
-                Text("Performance: \(level.rawValue.capitalized)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                
-                if level == .low {
-                    Text("BETA")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(Color.orange)
-                        .clipShape(Capsule())
-                }
-            }
-        }
-    }
-
-    var color: Color {
-        switch level {
-        case .high: return .green
-        case .mid: return .yellow
-        case .low: return .red
-        }
     }
 }

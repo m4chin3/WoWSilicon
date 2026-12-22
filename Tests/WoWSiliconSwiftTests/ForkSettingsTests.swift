@@ -15,9 +15,8 @@ final class ForkSettingsTests: XCTestCase {
     func testProfileImportDoesNotWriteThrough() throws {
         let stable = root.appendingPathComponent("WoWSilicon")
         try FileManager.default.createDirectory(at: stable, withIntermediateDirectories: true)
-        var old = VersionManager.makeDefault()
+        var old = VersionManager(currentVersionID: "wrathsilicon", versions: VersionManager.defaultVersions)
         old.versions.removeValue(forKey: "pandasilicon")
-        old.currentVersionID = "wrathsilicon"
         old.versions["wrathsilicon"]?.gamePath = "Custom/Path/Wow.exe"
         let saved = try JSONEncoder().encode(old)
         let source = stable.appendingPathComponent("versions.json")
@@ -26,11 +25,12 @@ final class ForkSettingsTests: XCTestCase {
         let store = VersionStore(supportDirectory: root)
         var imported = store.loadVersionManager().manager
         XCTAssertEqual(imported.currentVersion?.gamePath, "Custom/Path/Wow.exe")
-        XCTAssertEqual(imported.versions["pandasilicon"]?.isMoP, true)
-        imported.currentVersionID = "pandasilicon"
+        XCTAssertEqual(imported.orderedVersions().map(\.id), ["wrathsilicon"])
+        imported.addProfile(name: "Mists", templateID: "pandasilicon")
+        let selected = imported.currentVersionID
         try store.save(manager: imported)
         try MigrationService.importStableSettings(support: root)
-        XCTAssertEqual(store.loadVersionManager().manager.currentVersionID, "pandasilicon")
+        XCTAssertEqual(store.loadVersionManager().manager.currentVersionID, selected)
         XCTAssertEqual(try Data(contentsOf: source), saved)
     }
 }

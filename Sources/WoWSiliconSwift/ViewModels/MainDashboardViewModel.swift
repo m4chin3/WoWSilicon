@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 @MainActor
 final class MainDashboardViewModel: ObservableObject {
     @Published private(set) var versionDisplayName: String = "WoWSilicon"
-    @Published private(set) var subtitleText: String = "Launch World Of Warcraft from 2006-2010 on Apple Silicon Macs"
 
     @Published private(set) var gamePathStatus = StatusValue(text: "Not set", level: .error)
 
@@ -52,7 +51,8 @@ final class MainDashboardViewModel: ObservableObject {
     @Published private(set) var supportsAddons: Bool = false
     @Published private(set) var supportsMods: Bool = false
     @Published private(set) var versions: [GameVersion] = []
-    @Published private(set) var currentVersionID: String = VersionManager.defaultCurrentVersionID
+    @Published private(set) var currentVersionID: String = ""
+    private let graphicsQueue = DispatchQueue(label: "WoWSilicon.graphics", qos: .userInitiated)
     private let versionStore = VersionStore()
     private let prefsStore = UserPrefsStore()
     private let launchService = LaunchService.shared
@@ -112,6 +112,7 @@ final class MainDashboardViewModel: ObservableObject {
         }
 
         refreshSnapshot()
+        refreshWrathProfiles()
         updateTelemetryConsentPromptState()
         recordLaunchTelemetryIfNeeded()
     }
@@ -122,38 +123,24 @@ final class MainDashboardViewModel: ObservableObject {
         versionManager.setCurrentVersion(id: id)
         persistVersionManager()
         refreshSnapshot()
+        if let version = versionManager.currentVersion, version.isWrath {
+            refreshGraphicsSettings(for: version)
+        }
     }
 
     func addVersion(name: String, baseID: String, wantsLauncher: Bool) {
-        guard let base = VersionManager.profileTemplates[baseID] else { return }
-        let newID = UUID().uuidString
-        var newVersion = base
-        newVersion.id = newID
-        newVersion.displayName = name
-        newVersion.gamePath = ""
-        newVersion.wantsLauncher = newVersion.usesRosettaPatching && wantsLauncher
-        newVersion.launcherExePath = ""
-        versionManager.versions[newID] = newVersion
-        versionManager.profileOrder?.append(newID)
-        versionManager.setCurrentVersion(id: newID)
+        versionManager.addProfile(name: name, templateID: baseID, wantsLauncher: wantsLauncher)
         persistVersionManager()
         refreshSnapshot()
     }
 
     var profileRows: [ProfileRow] { versionManager.profileRows }
 
-    func saveProfileRows(_ rows: [ProfileRow]) throws {
-        // Apply only presentation changes to the latest settings, even after a long edit.
+    func saveProfileRows(_ rows: [ProfileRow], removing deleted: Set<String>) throws {
         var updated = versionManager
-        try updated.applyProfileRows(rows)
+        try updated.applyProfileRows(rows, removing: deleted)
         try versionStore.save(manager: updated)
         versionManager = updated
-        refreshSnapshot()
-    }
-
-    func removeVersion(id: String) {
-        versionManager.removeProfile(id: id)
-        persistVersionManager()
         refreshSnapshot()
     }
 
@@ -327,6 +314,7 @@ final class MainDashboardViewModel: ObservableObject {
             }.value
 
             if !isForceQuittingWine, !isAudioOutputBusy, let processCount {
+                if wineProcessCount > 0, processCount == 0 { refreshWrathProfiles() }
                 wineProcessCount = processCount
                 TelemetryService.shared.updateGameRunning(processCount > 0)
             }
@@ -399,6 +387,9 @@ final class MainDashboardViewModel: ObservableObject {
             version.gamePath = url.path
             version.executableName = url.lastPathComponent
         }
+        if let version = versionManager.currentVersion, version.isWrath {
+            refreshGraphicsSettings(for: version)
+        }
     }
 
     var canOpenGameDirectory: Bool {
@@ -435,7 +426,7 @@ final class MainDashboardViewModel: ObservableObject {
 
         refreshOptionAsAltStatus()
         refreshRetinaModeStatus()
-        refreshGraphicsSettings()
+        if let version = versionManager.currentVersion { refreshGraphicsSettings(for: version) }
         refreshVisualCppRuntimeStatus()
         refreshWineMonoStatus()
         refreshGitStatus()
@@ -484,6 +475,7 @@ final class MainDashboardViewModel: ObservableObject {
         migrateLegacyPrefsToCurrentVersion()
         persistVersionManager()
         refreshSnapshot()
+        refreshWrathProfiles()
         updateTelemetryConsentPromptState()
         recordLaunchTelemetryIfNeeded()
         refreshOptionAsAltStatus()
@@ -668,11 +660,7 @@ final class MainDashboardViewModel: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             do {
-                let script = try self.launchService.shortcutShellScript(for: version)
-                let shortcutURL = try ShortcutExportService.createSignedShortcut(
-                    name: "Launch \(version.displayName)",
-                    shellScript: script
-                )
+                let shortcutURL = try ShortcutExportService.createLaunchShortcut(for: version)
                 DispatchQueue.main.async {
                     do {
                         try ShortcutExportService.openForImport(shortcutURL)
@@ -779,6 +767,7 @@ final class MainDashboardViewModel: ObservableObject {
         launchService.processDidTerminate = { [weak self] in
             guard let self else { return }
             self.refreshSnapshot()
+            self.refreshWrathProfiles()
         }
     }
 
@@ -1125,6 +1114,7 @@ final class MainDashboardViewModel: ObservableObject {
                 if normalizedValue.backend != .mtld3d {
                     normalizedValue.hdrEnabled = false
                 }
+                guard normalizedValue != previousValue else { return }
                 let d3d9SelectionChanged = normalizedValue.backend == .d9vk
                     && (previousValue.backend != normalizedValue.backend
                         || previousValue.vulkanDriver != normalizedValue.vulkanDriver)
@@ -1134,17 +1124,20 @@ final class MainDashboardViewModel: ObservableObject {
                 self.updateCurrentVersion { current in current = version }
                 guard version.supportsCustomGraphicsSettings || shouldInstallD3D9 else { return }
                 let versionForWork = version
-                DispatchQueue.global(qos: .userInitiated).async {
+                self.graphicsQueue.async {
                     do {
                         if shouldInstallD3D9 {
                             try PatchService.installD3D9DLL(for: versionForWork)
                         }
                         if versionForWork.supportsCustomGraphicsSettings {
-                            try ConfigService.applyGraphicsSettings(for: versionForWork)
+                            try ConfigService.applyGraphicsSettings(for: versionForWork, previous: previousValue)
                         }
                     } catch {
                         DispatchQueue.main.async {
                             self.patchFeedback = PatchFeedback(title: "Graphics Settings", message: error.localizedDescription, isError: true)
+                            if let saved = self.versionManager.versions[versionForWork.id], saved.isWrath {
+                                self.refreshGraphicsSettings(for: saved)
+                            }
                             self.refreshSnapshot()
                         }
                     }
@@ -1331,16 +1324,27 @@ final class MainDashboardViewModel: ObservableObject {
         }
     }
 
-    func refreshGraphicsSettings() {
-        guard let version = versionManager.currentVersion,
-              version.supportsCustomGraphicsSettings else { return }
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let gs = ConfigService.readGraphicsSettings(for: version)
+    private func refreshWrathProfiles() {
+        for version in versionManager.versions.values where version.isWrath {
+            refreshGraphicsSettings(for: version)
+        }
+    }
+
+    // Use the same queue as edits so rapid slider changes cannot finish out of order.
+    private func refreshGraphicsSettings(for version: GameVersion) {
+        guard version.supportsCustomGraphicsSettings, !version.gamePath.isEmpty else { return }
+        graphicsQueue.async { [weak self] in
+            let settings = ConfigService.readGraphicsSettings(for: version)
+            guard settings != version.settings.graphicsSettings else { return }
             DispatchQueue.main.async {
-                guard let self else { return }
-                self.updateCurrentVersion { current in
-                    current.settings.graphicsSettings = gs
-                }
+                guard let self, var current = self.versionManager.versions[version.id],
+                      current.gamePath == version.gamePath,
+                      current.settings.graphicsSettings == version.settings.graphicsSettings else { return }
+                current.settings.graphicsSettings = settings
+                self.versionManager.versions[version.id] = current
+                self.versions = self.versionManager.orderedVersions()
+                if self.versionManager.currentVersionID == version.id { self.currentVersion = current }
+                self.persistVersionManager()
             }
         }
     }
@@ -1540,7 +1544,6 @@ final class MainDashboardViewModel: ObservableObject {
     private func refreshSnapshot() {
         guard var currentVersion = versionManager.currentVersion else {
             versionDisplayName = "WoWSilicon"
-            subtitleText = "Launch World Of Warcraft from 2006-2010 on Apple Silicon Macs"
             supportsAddons = false
             supportsMods = false
             self.currentVersion = nil
@@ -1562,9 +1565,6 @@ final class MainDashboardViewModel: ObservableObject {
         currentVersion = syncCursorSizeMultiplierFromConfig(for: currentVersion)
 
         versionDisplayName = currentVersion.displayName
-        subtitleText = currentVersion.isMoP ? "Whitemane Rebuffed · Mists of Pandaria · 64-bit" : currentVersion.isWorldOfWarcraft
-            ? "Launch World Of Warcraft from 2006-2010 on Apple Silicon Macs"
-            : "Launch a 32-bit Direct3D 9 game on Apple Silicon"
         self.currentVersion = currentVersion
         supportsAddons = currentVersion.supportsAddons
         supportsMods = currentVersion.isWorldOfWarcraft && currentVersion.supportsDLLLoading

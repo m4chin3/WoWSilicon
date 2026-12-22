@@ -12,7 +12,7 @@ final class VersionStoreTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    func testSaveAndLoadRoundTripsCustomProfileAndDefaults() throws {
+    func testSaveAndLoadRoundTripsOnlySavedProfiles() throws {
         let supportURL = try makeTemporaryDirectory()
         let store = VersionStore(supportDirectory: supportURL)
         let custom = GameVersion(
@@ -37,9 +37,7 @@ final class VersionStoreTests: XCTestCase {
         XCTAssertEqual(result.manager.currentVersionID, "custom")
         XCTAssertEqual(result.manager.versions["custom"]?.gamePath, "/Games/WoW")
         XCTAssertEqual(result.manager.versions["custom"]?.settings.enableMetalHud, true)
-        XCTAssertNotNil(result.manager.versions["vanillasilicon"])
-        XCTAssertNotNil(result.manager.versions["burningsilicon"])
-        XCTAssertNotNil(result.manager.versions["wrathsilicon"])
+        XCTAssertEqual(result.manager.orderedVersions().map(\.id), ["custom"])
     }
 
     func testLoadFallsBackToDefaultsWhenVersionsFileIsInvalid() throws {
@@ -51,8 +49,9 @@ final class VersionStoreTests: XCTestCase {
         let result = VersionStore(supportDirectory: supportURL).loadVersionManager()
 
         XCTAssertTrue(result.decodeFailed)
-        XCTAssertEqual(result.manager.currentVersionID, VersionManager.defaultCurrentVersionID)
-        XCTAssertEqual(Set(result.manager.versions.keys), Set(VersionManager.defaultVersions.keys))
+        XCTAssertNil(result.manager.currentVersion)
+        XCTAssertTrue(result.manager.versions.isEmpty)
+        XCTAssertEqual(try String(contentsOf: versionsURL, encoding: .utf8), "{ not json")
         XCTAssertFalse(result.warnings.isEmpty)
     }
 
@@ -87,6 +86,12 @@ final class VersionStoreTests: XCTestCase {
         XCTAssertFalse(wrath.settings.autoDeleteWdb)
         XCTAssertTrue(wrath.settings.enableMetalHud)
         XCTAssertTrue(wrath.settings.showTerminalNormally)
+
+        var emptied = result.manager
+        emptied.removeProfile(id: "wrathsilicon")
+        let store = VersionStore(supportDirectory: supportURL)
+        try store.save(manager: emptied)
+        XCTAssertTrue(store.loadVersionManager().manager.versions.isEmpty)
     }
 
     func testProfileSelectionPreservesDistinctSettingsAcrossSaveAndLoad() throws {

@@ -36,8 +36,8 @@ variant. The setting follows the game folder and takes effect on next launch.
 
 PandaSilicon has its own settings on each profile.
 
-- **General** offers borderless or movable windows, WDB cleanup and folder shortcuts.
-- **Graphics** includes frame limits, VSync, filtering, texture resolution,
+- **General** offers WDB cleanup, folder access and native [launch shortcuts](../README.md#mop-shortcuts).
+- **Graphics** includes window mode, resolution, frame limits, VSync, filtering, texture resolution,
   shadows and distance settings. Values use the [5.4.8 graphics options](https://github.com/Gethe/wow-ui-source/blob/5.4.8/FrameXML/GraphicsQualityLevels.lua).
 - **Audio** offers game volumes, spatial stereo, normalization and Wine device
   selection. Launch MoP once before refreshing the device list.
@@ -47,7 +47,9 @@ PandaSilicon has its own settings on each profile.
 - **Environment** applies custom variables to the game. The launcher's bottle,
   renderer and helper variables stay reserved.
 
-Graphics and volume overrides apply at launch. **In game** stops managing a
-value and retains the most recent value in Config.wtf. The launcher backs up
+Graphics and volume overrides apply at launch. **Game** shows a saved value
+from Config.wtf when available. **In Game** leaves an unspecified value under
+the client’s control. **Restore Defaults** applies the Panda preset to the
+current tab. **Clear Overrides** keeps the latest game settings. The launcher backs up
 changed configs under `~/Library/Logs/Whitemane-MoP`. The 32-bit backend picker,
 x87 controls, game patcher and DLL manager stay limited to compatible clients.

@@ -111,12 +111,22 @@ enum Multisampling: String, Codable, CaseIterable, Sendable {
 enum TextureFiltering: String, Codable, CaseIterable, Sendable {
     case bilinear
     case trilinear
+    case anisotropicX2
+    case anisotropicX4
+    case anisotropicX8
     case anisotropicX16
+
+    // Ordered by the textureFilteringMode values used by 3.3.5a.
+    static let modes: [Self] = [.bilinear, .trilinear, .anisotropicX2, .anisotropicX4, .anisotropicX8, .anisotropicX16]
+    static let legacyChoices: [Self] = [.bilinear, .trilinear, .anisotropicX16]
 
     var displayName: String {
         switch self {
         case .bilinear: return "Bilinear"
         case .trilinear: return "Trilinear"
+        case .anisotropicX2: return "Anisotropic 2x"
+        case .anisotropicX4: return "Anisotropic 4x"
+        case .anisotropicX8: return "Anisotropic 8x"
         case .anisotropicX16: return "Anisotropic 16x"
         }
     }
@@ -145,7 +155,22 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
     var refreshRate: Int
     var vsync: Bool
     var multisampling: Multisampling
-    var textureFiltering: TextureFiltering
+    // Older launchers sharing versions.json reject unknown enum strings.
+    // Store intermediate filtering levels using the numeric game key instead.
+    private var legacyFiltering: TextureFiltering?
+    private var textureFilteringMode: Int?
+    var textureFiltering: TextureFiltering {
+        get {
+            if let mode = textureFilteringMode, TextureFiltering.modes.indices.contains(mode) {
+                return TextureFiltering.modes[mode]
+            }
+            return legacyFiltering ?? .anisotropicX16
+        }
+        set {
+            legacyFiltering = TextureFiltering.legacyChoices.contains(newValue) ? newValue : nil
+            textureFilteringMode = legacyFiltering == nil ? TextureFiltering.modes.firstIndex(of: newValue) : nil
+        }
+    }
     var specular: Bool
     var projectedTextures: Bool
     var viewDistance: Int
@@ -182,7 +207,8 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case backend, vulkanDriver, hdrEnabled, windowMode, resolution, refreshRate, vsync, multisampling
-        case textureFiltering, specular, projectedTextures
+        case legacyFiltering = "textureFiltering"
+        case textureFilteringMode, specular, projectedTextures
         case viewDistance, groundEffectDensity, weatherDensity, particleDensity, shadowQuality
     }
 
@@ -212,7 +238,6 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
         self.refreshRate = refreshRate
         self.vsync = vsync
         self.multisampling = multisampling
-        self.textureFiltering = textureFiltering
         self.specular = specular
         self.projectedTextures = projectedTextures
         self.viewDistance = viewDistance
@@ -220,6 +245,7 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
         self.weatherDensity = weatherDensity
         self.particleDensity = particleDensity
         self.shadowQuality = shadowQuality
+        self.textureFiltering = textureFiltering
     }
 
     init(from decoder: Decoder) throws {
@@ -232,7 +258,6 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
         refreshRate = try c.decodeIfPresent(Int.self, forKey: .refreshRate) ?? 60
         vsync = try c.decodeIfPresent(Bool.self, forKey: .vsync) ?? false
         multisampling = try c.decodeIfPresent(Multisampling.self, forKey: .multisampling) ?? .x2
-        textureFiltering = try c.decodeIfPresent(TextureFiltering.self, forKey: .textureFiltering) ?? .anisotropicX16
         specular = try c.decodeIfPresent(Bool.self, forKey: .specular) ?? true
         projectedTextures = try c.decodeIfPresent(Bool.self, forKey: .projectedTextures) ?? true
         viewDistance = try c.decodeIfPresent(Int.self, forKey: .viewDistance) ?? 777
@@ -252,6 +277,12 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
         weatherDensity = try c.decodeIfPresent(Int.self, forKey: .weatherDensity) ?? 3
         particleDensity = try c.decodeIfPresent(Double.self, forKey: .particleDensity) ?? 1.0
         shadowQuality = try c.decodeIfPresent(ShadowQuality.self, forKey: .shadowQuality) ?? .off
+        if let mode = try c.decodeIfPresent(Int.self, forKey: .textureFilteringMode),
+           TextureFiltering.modes.indices.contains(mode) {
+            textureFiltering = TextureFiltering.modes[mode]
+        } else {
+            textureFiltering = try c.decodeIfPresent(TextureFiltering.self, forKey: .legacyFiltering) ?? .anisotropicX16
+        }
     }
 }
 
@@ -404,20 +435,6 @@ struct VersionSettings: Codable, Equatable, Sendable {
         try container.encode(spatializeStereo, forKey: .spatializeStereo)
         try container.encode(normalizeAudio, forKey: .normalizeAudio)
     }
-
-    func mergedWithDefaults(_ defaults: VersionSettings) -> VersionSettings {
-        var merged = self
-        if defaults.enableLibSiliconPatch && !merged.userDisabledLibSiliconPatch {
-            merged.enableLibSiliconPatch = true
-        }
-        return merged
-    }
-}
-
-enum OptimizationLevel: String, Codable, Sendable {
-    case low
-    case mid
-    case high
 }
 
 enum GameProfileKind: String, Codable, Sendable {
@@ -435,14 +452,26 @@ struct GameVersion: Codable, Identifiable, Equatable, Sendable {
     var supportsVanillaTweaks: Bool
     var supportsDLLLoading: Bool
     var usesRosettaPatching: Bool
-    var optimizationLevel: OptimizationLevel
     var settings: VersionSettings
     var launcherExePath: String
     var wantsLauncher: Bool
 
     var hasLauncher: Bool { !launcherExePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var isWorldOfWarcraft: Bool { profileKind == .worldOfWarcraft }
+    var isWrath: Bool { isWorldOfWarcraft && wowVersion == "3.3.5a" }
     var isMoP: Bool { isWorldOfWarcraft && wowVersion == "5.4.8" }
+    var clientDescription: String {
+        guard isWorldOfWarcraft else { return "Non-WoW game · 32-bit Direct3D 9" }
+        let expansion = switch wowVersion {
+        case "1.12.1": "Vanilla"
+        case "2.4.3": "The Burning Crusade"
+        case "3.3.5a": "Wrath of the Lich King"
+        case "5.4.8": "Mists of Pandaria"
+        default: "World of Warcraft"
+        }
+        return wowVersion.isEmpty ? expansion : "\(expansion) · \(wowVersion)"
+    }
+
     var pointsToMoP: Bool {
         guard let folder = gameDirectoryURL else { return false }
         return FileManager.default.fileExists(atPath: folder.appendingPathComponent(MoPEnvironment.client).path)
@@ -532,7 +561,6 @@ struct GameVersion: Codable, Identifiable, Equatable, Sendable {
         supportsVanillaTweaks: Bool,
         supportsDLLLoading: Bool,
         usesRosettaPatching: Bool,
-        optimizationLevel: OptimizationLevel = .low,
         settings: VersionSettings = VersionSettings(),
         launcherExePath: String = "",
         wantsLauncher: Bool = false
@@ -546,7 +574,6 @@ struct GameVersion: Codable, Identifiable, Equatable, Sendable {
         self.supportsVanillaTweaks = supportsVanillaTweaks
         self.supportsDLLLoading = supportsDLLLoading
         self.usesRosettaPatching = usesRosettaPatching
-        self.optimizationLevel = optimizationLevel
         self.settings = settings
         self.launcherExePath = launcherExePath
         self.wantsLauncher = wantsLauncher
@@ -562,7 +589,6 @@ struct GameVersion: Codable, Identifiable, Equatable, Sendable {
         case supportsVanillaTweaks = "supports_vanilla_tweaks"
         case supportsDLLLoading = "supports_dll_loading"
         case usesRosettaPatching = "uses_rosetta_patching"
-        case optimizationLevel = "optimization_level"
         case settings
         case launcherExePath = "launcher_exe_path"
         case wantsLauncher = "wants_launcher"
@@ -579,23 +605,9 @@ struct GameVersion: Codable, Identifiable, Equatable, Sendable {
         supportsVanillaTweaks = try container.decodeIfPresent(Bool.self, forKey: .supportsVanillaTweaks) ?? false
         supportsDLLLoading = try container.decodeIfPresent(Bool.self, forKey: .supportsDLLLoading) ?? false
         usesRosettaPatching = try container.decodeIfPresent(Bool.self, forKey: .usesRosettaPatching) ?? false
-        optimizationLevel = try container.decodeIfPresent(OptimizationLevel.self, forKey: .optimizationLevel) ?? .low
         settings = try container.decodeIfPresent(VersionSettings.self, forKey: .settings) ?? VersionSettings()
         launcherExePath = try container.decodeIfPresent(String.self, forKey: .launcherExePath) ?? ""
         wantsLauncher = try container.decodeIfPresent(Bool.self, forKey: .wantsLauncher) ?? false
-    }
-
-    mutating func syncCapabilities(with defaults: GameVersion) {
-        profileKind = defaults.profileKind
-        executableName = defaults.executableName
-        supportsVanillaTweaks = defaults.supportsVanillaTweaks
-        supportsDLLLoading = defaults.supportsDLLLoading
-        usesRosettaPatching = defaults.usesRosettaPatching
-        optimizationLevel = defaults.optimizationLevel
-
-        if !supportsVanillaTweaks {
-            settings.enableVanillaTweaks = false
-        }
     }
 }
 
@@ -603,10 +615,20 @@ struct ProfileRow: Identifiable, Equatable {
     let id: String
     var name: String
     let client: String
-    var hidden: Bool
-
-    var isDefault: Bool { VersionManager.defaultVersions[id] != nil }
+    var sourceID: String?
     var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    func duplicate(among rows: [ProfileRow]) -> ProfileRow {
+        let names = Set(rows.map { $0.trimmedName.lowercased() })
+        let base = "\(trimmedName) Copy"
+        var name = base
+        var suffix = 2
+        while names.contains(name.lowercased()) {
+            name = "\(base) \(suffix)"
+            suffix += 1
+        }
+        return ProfileRow(id: UUID().uuidString, name: name, client: client, sourceID: sourceID ?? id)
+    }
 }
 
 struct VersionManager: Codable, Sendable {
@@ -614,21 +636,17 @@ struct VersionManager: Codable, Sendable {
     var versions: [String: GameVersion]
     // Optional so pre-existing versions.json files can still be decoded.
     var profileOrder: [String]?
-    var hiddenDefaultIDs: [String]?
+    var profileSchemaVersion: Int?
 
-    static let defaultCurrentVersionID = "vanillasilicon"
+    static let currentProfileSchema = 1
     static let genericD3D9TemplateID = "genericd3d9"
-    static let defaultOrder = [
+    static let templateOrder = [
         "vanillasilicon",
         "burningsilicon",
         "wrathsilicon",
-        "pandasilicon"
+        "pandasilicon",
+        genericD3D9TemplateID
     ]
-
-    private static let defaultMoPPath: String = {
-        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(MoPEnvironment.gamePath)
-        return MoPEnvironment.isClient(folder) ? folder.appendingPathComponent(MoPEnvironment.client).path : ""
-    }()
 
     static let defaultVersions: [String: GameVersion] = [
         "vanillasilicon": GameVersion(
@@ -639,7 +657,6 @@ struct VersionManager: Codable, Sendable {
             supportsVanillaTweaks: true,
             supportsDLLLoading: true,
             usesRosettaPatching: true,
-            optimizationLevel: .high,
             settings: VersionSettings(autoDeleteWdb: true, enableLibSiliconPatch: true)
         ),
         "burningsilicon": GameVersion(
@@ -650,7 +667,6 @@ struct VersionManager: Codable, Sendable {
             supportsVanillaTweaks: false,
             supportsDLLLoading: true,
             usesRosettaPatching: true,
-            optimizationLevel: .mid,
             settings: VersionSettings(autoDeleteWdb: true)
         ),
         "wrathsilicon": GameVersion(
@@ -661,14 +677,12 @@ struct VersionManager: Codable, Sendable {
             supportsVanillaTweaks: false,
             supportsDLLLoading: true,
             usesRosettaPatching: true,
-            optimizationLevel: .high,
             settings: VersionSettings(autoDeleteWdb: true, enableLibSiliconPatch: true)
         ),
         "pandasilicon": GameVersion(
             id: "pandasilicon",
             displayName: "PandaSilicon (5.4.8)",
             wowVersion: "5.4.8",
-            gamePath: defaultMoPPath,
             executableName: MoPEnvironment.client,
             supportsVanillaTweaks: false,
             supportsDLLLoading: false,
@@ -689,44 +703,67 @@ struct VersionManager: Codable, Sendable {
         settings: VersionSettings(autoDeleteWdb: false)
     )
 
-    static var profileTemplates: [String: GameVersion] {
+    static let profileTemplates: [String: GameVersion] = {
         var templates = defaultVersions
+        // The old unconfigured Panda placeholder had no overrides. Keep that
+        // migration baseline separate from the defaults for new profiles.
+        templates["pandasilicon"]?.settings.mopOptions = .pandaDefaults
         templates[genericD3D9TemplateID] = genericD3D9Template
         return templates
-    }
+    }()
 
     static func makeDefault() -> VersionManager {
-        VersionManager(
-            currentVersionID: defaultCurrentVersionID,
-            versions: defaultVersions
-        )
+        VersionManager(currentVersionID: "", versions: [:], profileSchemaVersion: currentProfileSchema)
     }
 
     var currentVersion: GameVersion? {
         versions[currentVersionID]
     }
 
-    mutating func ensureDefaults() {
-        for (id, defaultVersion) in VersionManager.defaultVersions {
-            if var existing = versions[id] {
-                existing.syncCapabilities(with: defaultVersion)
-                existing.settings = existing.settings.mergedWithDefaults(defaultVersion.settings)
-                versions[id] = existing
-            } else {
-                versions[id] = defaultVersion
+    // Older stores mixed the four templates into the user's profile list. Keep
+    // configured entries under their original IDs, even if previously hidden.
+    private mutating func migrateLegacyProfiles() {
+        guard profileSchemaVersion == nil else { return }
+        for (id, template) in Self.defaultVersions {
+            guard var profile = versions[id] else { continue }
+            if profile.gamePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               !profile.hasLauncher, !profile.wantsLauncher,
+               profile.displayName == template.displayName,
+               profile.executableName == template.executableName,
+               profile.settings == template.settings {
+                versions.removeValue(forKey: id)
+                continue
             }
+            profile.supportsVanillaTweaks = template.supportsVanillaTweaks
+            profile.supportsDLLLoading = template.supportsDLLLoading
+            profile.usesRosettaPatching = template.usesRosettaPatching
+            versions[id] = profile
         }
-
         versions.removeValue(forKey: "epochsilicon")
         versions.removeValue(forKey: "turtlesilicon")
+        profileOrder = (profileOrder ?? []) + Self.templateOrder
+        profileSchemaVersion = Self.currentProfileSchema
+    }
 
-        normalizeProfileList()
+    mutating func addProfile(name: String, templateID: String, wantsLauncher: Bool = false) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, var profile = Self.profileTemplates[templateID] else { return }
+        profile.id = UUID().uuidString
+        profile.displayName = trimmed
+        profile.wantsLauncher = profile.usesRosettaPatching && wantsLauncher
+        if profile.isMoP, let executable = MoPEnvironment.discoverDefaultClient(),
+           !versions.values.contains(where: { $0.gamePath == executable.path }) {
+            profile.gamePath = executable.path
+        }
+        profileOrder = orderedIDs + [profile.id]
+        versions[profile.id] = profile
+        currentVersionID = profile.id
     }
 
     // Keep names out of stored ordering. Renaming a profile should never move it.
     private var orderedIDs: [String] {
         var seen = Set<String>()
-        let saved = ((profileOrder ?? []) + Self.defaultOrder).filter {
+        let saved = (profileOrder ?? []).filter {
             versions[$0] != nil && seen.insert($0).inserted
         }
         let unsorted = versions.keys.filter { !seen.contains($0) }
@@ -737,50 +774,49 @@ struct VersionManager: Codable, Sendable {
         return saved + remaining
     }
 
-    private mutating func normalizeProfileList() {
+    mutating func normalizeProfileList() {
+        migrateLegacyProfiles()
         let ids = orderedIDs
         profileOrder = ids
-        var hidden = Set(hiddenDefaultIDs ?? []).intersection(Self.defaultVersions.keys)
-        if !ids.contains(where: { !hidden.contains($0) }), let first = ids.first {
-            hidden.remove(first)
-        }
-        hiddenDefaultIDs = ids.filter { hidden.contains($0) }
-        if versions[currentVersionID] == nil || hidden.contains(currentVersionID) {
-            currentVersionID = ids.first { !hidden.contains($0) } ?? Self.defaultCurrentVersionID
+        if versions[currentVersionID] == nil {
+            currentVersionID = ids.first ?? ""
         }
     }
 
     func orderedVersions() -> [GameVersion] {
-        let hidden = Set(hiddenDefaultIDs ?? [])
-        return orderedIDs.filter { !hidden.contains($0) }.compactMap { versions[$0] }
+        orderedIDs.compactMap { versions[$0] }
     }
 
     var profileRows: [ProfileRow] {
-        let hidden = Set(hiddenDefaultIDs ?? [])
-        return orderedIDs.compactMap { id in
-            guard let version = versions[id] else { return nil }
-            return ProfileRow(id: id, name: version.displayName,
-                              client: version.isWorldOfWarcraft ? version.wowVersion : "D3D9",
-                              hidden: hidden.contains(id))
+        orderedVersions().map { version in
+            ProfileRow(id: version.id, name: version.displayName,
+                       client: version.clientDescription)
         }
     }
 
-    mutating func applyProfileRows(_ rows: [ProfileRow]) throws {
-        guard rows.count == versions.count, Set(rows.map(\.id)) == Set(versions.keys) else {
-            throw ProfileListError.stale
-        }
+    mutating func applyProfileRows(_ rows: [ProfileRow], removing deleted: Set<String> = []) throws {
+        let originalIDs = Set(versions.keys)
+        let kept = Set(rows.filter { $0.sourceID == nil }.map(\.id))
+        let ids = rows.map(\.id)
+        guard Set(ids).count == rows.count, kept.isDisjoint(with: deleted),
+              kept.union(deleted) == originalIDs else { throw ProfileListError.stale }
         guard rows.allSatisfy({ !$0.trimmedName.isEmpty }) else { throw ProfileListError.emptyName }
-        guard rows.contains(where: { !$0.hidden }), rows.allSatisfy({ !$0.hidden || $0.isDefault }) else {
-            throw ProfileListError.visibility
+
+        // Always copy from the latest saved profile, even if its row was removed in this edit.
+        var updated: [String: GameVersion] = [:]
+        for row in rows {
+            guard row.sourceID == nil || !originalIDs.contains(row.id),
+                  var profile = versions[row.sourceID ?? row.id] else { throw ProfileListError.stale }
+            profile.id = row.id
+            profile.displayName = row.trimmedName
+            updated[row.id] = profile
         }
-        for row in rows { versions[row.id]?.displayName = row.trimmedName }
-        profileOrder = rows.map(\.id)
-        hiddenDefaultIDs = rows.filter(\.hidden).map(\.id)
+        versions = updated
+        profileOrder = ids
         normalizeProfileList()
     }
 
     mutating func removeProfile(id: String) {
-        guard Self.defaultVersions[id] == nil else { return }
         versions.removeValue(forKey: id)
         normalizeProfileList()
     }
@@ -792,19 +828,18 @@ struct VersionManager: Codable, Sendable {
     }
 
     mutating func setCurrentVersion(id: String) {
-        guard versions[id] != nil, hiddenDefaultIDs?.contains(id) != true else { return }
+        guard versions[id] != nil else { return }
         currentVersionID = id
     }
 }
 
 enum ProfileListError: LocalizedError {
-    case stale, emptyName, visibility
+    case stale, emptyName
 
     var errorDescription: String? {
         switch self {
         case .stale: "The profile list changed. Reopen Manage Profiles and try again."
         case .emptyName: "Enter a name for each profile."
-        case .visibility: "Only built-in profiles can be hidden. Keep at least one profile visible."
         }
     }
 }

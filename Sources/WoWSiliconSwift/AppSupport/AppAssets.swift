@@ -44,7 +44,3 @@ func turtleIconImage() -> NSImage? {
     }
     return nil
 }
-
-func iconImage(for _: String) -> NSImage? {
-    turtleIconImage()
-}

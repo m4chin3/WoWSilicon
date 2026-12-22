@@ -9,9 +9,7 @@ WoWSilicon bundles separate Direct3D 9 builds for the two Vulkan drivers:
 
 WoWSilicon installs the matching file as the game's `d3d9.dll` before launch.
 
-The experimental DXVK 3.1 source tree lives at:
-
-    /Users/marco/VSCode/dxvk-kosmickrisp-3.1
+The build commands assume the DXVK 3.1 and WoWSilicon checkouts are sibling directories.
 
 The KosmicKrisp compatibility patch is tracked as
 `tools/wine-runtime/dxvk-3.1-kosmickrisp.patch`. The cursor patch applies on

@@ -3,6 +3,7 @@ import SwiftUI
 struct GraphicsSectionView: View {
     @Binding var settings: GraphicsSettings
     var showsWoWSettings: Bool = true
+    var isWrath = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -67,7 +68,7 @@ struct GraphicsSectionView: View {
                     VStack(spacing: 0) {
                         pickerRow("Anti-Aliasing", selection: $settings.multisampling, options: Multisampling.allCases, label: \.displayName)
                         Divider()
-                        pickerRow("Texture Filtering", selection: $settings.textureFiltering, options: TextureFiltering.allCases, label: \.displayName)
+                        pickerRow("Texture Filtering", selection: $settings.textureFiltering, options: isWrath ? TextureFiltering.modes : TextureFiltering.legacyChoices, label: \.displayName)
                         Divider()
                         pickerRow("Shadows", selection: $settings.shadowQuality, options: ShadowQuality.allCases, label: \.displayName)
                         Divider()
@@ -147,10 +148,8 @@ struct GraphicsSectionView: View {
         options: [T],
         label: KeyPath<T, String>
     ) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Picker("", selection: selection) {
+        GraphicsSettingRow(title: title) {
+            Picker(title, selection: selection) {
                 ForEach(options, id: \.self) { option in
                     Text(option[keyPath: label]).tag(option)
                 }
@@ -158,8 +157,6 @@ struct GraphicsSectionView: View {
             .labelsHidden()
             .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
     }
 
     private var resolutionRow: some View {
@@ -168,6 +165,9 @@ struct GraphicsSectionView: View {
             Spacer()
             Picker("", selection: $settings.resolution) {
                 Text("Default").tag("")
+                if !settings.resolution.isEmpty, !GraphicsSettings.commonResolutions.contains(settings.resolution) {
+                    Text(settings.resolution).tag(settings.resolution)
+                }
                 ForEach(GraphicsSettings.commonResolutions, id: \.self) { res in
                     Text(res).tag(res)
                 }
@@ -184,6 +184,9 @@ struct GraphicsSectionView: View {
             Text("Refresh Rate")
             Spacer()
             Picker("", selection: $settings.refreshRate) {
+                if !GraphicsSettings.commonRefreshRates.contains(settings.refreshRate) {
+                    Text("\(settings.refreshRate) Hz").tag(settings.refreshRate)
+                }
                 ForEach(GraphicsSettings.commonRefreshRates, id: \.self) { rate in
                     Text("\(rate) Hz").tag(rate)
                 }
@@ -196,46 +199,19 @@ struct GraphicsSectionView: View {
     }
 
     private var viewDistanceRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("View Distance")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(settings.viewDistance)")
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            Slider(
-                value: Binding(
-                    get: { Double(settings.viewDistance) },
-                    set: { settings.viewDistance = Int($0) }
-                ),
-                in: 177...1277,
-                step: 50
-            )
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        GraphicsSliderRow(
+            title: "View Distance", label: "\(settings.viewDistance)",
+            value: Binding(get: { Double(settings.viewDistance) }, set: { settings.viewDistance = Int($0) }),
+            range: 177...1277, step: 50
+        )
     }
 
     private var groundEffectRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Ground Effects")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(groundEffectLabel)
-                    .foregroundStyle(.secondary)
-            }
-            Slider(
-                value: Binding(
-                    get: { Double(settings.groundEffectDensity) },
-                    set: { settings.groundEffectDensity = Int($0) }
-                ),
-                in: 0...3,
-                step: 1
-            )
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        GraphicsSliderRow(
+            title: "Ground Effects", label: groundEffectLabel,
+            value: Binding(get: { Double(settings.groundEffectDensity) }, set: { settings.groundEffectDensity = Int($0) }),
+            range: 0...3, step: 1
+        )
     }
 
     private var groundEffectLabel: String {
@@ -248,24 +224,11 @@ struct GraphicsSectionView: View {
     }
 
     private var weatherRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Weather")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(weatherLabel)
-                    .foregroundStyle(.secondary)
-            }
-            Slider(
-                value: Binding(
-                    get: { Double(settings.weatherDensity) },
-                    set: { settings.weatherDensity = Int($0) }
-                ),
-                in: 0...3,
-                step: 1
-            )
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        GraphicsSliderRow(
+            title: "Weather", label: weatherLabel,
+            value: Binding(get: { Double(settings.weatherDensity) }, set: { settings.weatherDensity = Int($0) }),
+            range: 0...3, step: 1
+        )
     }
 
     private var weatherLabel: String {
@@ -278,17 +241,56 @@ struct GraphicsSectionView: View {
     }
 
     private var particleRow: some View {
+        GraphicsSliderRow(
+            title: "Particle Density", label: "\(Int(settings.particleDensity * 100))%",
+            value: $settings.particleDensity, range: 0...1, step: 0.1
+        )
+    }
+}
+
+struct GraphicsSettingRow<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            content
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+}
+
+struct GraphicsSliderRow<ValueLabel: View>: View {
+    let title: String
+    let label: String
+    let value: Binding<Double>
+    let range: ClosedRange<Double>
+    let step: Double
+    @ViewBuilder let valueLabel: ValueLabel
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Particle Density")
+                Text(title)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(Int(settings.particleDensity * 100))%")
+                valueLabel
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            Slider(value: $settings.particleDensity, in: 0...1, step: 0.1)
+            Slider(value: value, in: range, step: step)
+                .accessibilityLabel(title)
+                .accessibilityValue(label)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+}
+
+extension GraphicsSliderRow where ValueLabel == Text {
+    init(title: String, label: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double) {
+        self.init(title: title, label: label, value: value, range: range, step: step) { Text(label) }
     }
 }

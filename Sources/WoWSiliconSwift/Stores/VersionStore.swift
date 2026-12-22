@@ -23,10 +23,8 @@ struct VersionStore {
 
         guard let versionsURL = versionsFileURL() else {
             warnings.append("Failed to resolve Application Support directory. Using defaults.")
-            var fallback = VersionManager.makeDefault()
-            fallback.ensureDefaults()
             return LoadResult(
-                manager: fallback,
+                manager: .makeDefault(),
                 warnings: warnings,
                 requiresLegacyPrefsMigration: true
             )
@@ -49,23 +47,24 @@ struct VersionStore {
             manager = VersionManager.makeDefault()
         }
 
-        var mergedFromLegacy = false
-        let needsLegacyMerge = !loadedFromNewStore || manager.versions.values.allSatisfy {
+        let legacyStore = manager.profileSchemaVersion == nil
+        let needsLegacyMerge = !loadedFromNewStore || (legacyStore && manager.versions.values.allSatisfy {
             $0.gamePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-        if needsLegacyMerge, let legacy = loadLegacyVersionManager() {
-            let merged = merge(current: manager, legacy: legacy)
-            manager = merged
+        })
+        var mergedFromLegacy = false
+        if !decodeFailed, needsLegacyMerge, let legacy = loadLegacyVersionManager() {
+            manager = merge(current: manager, legacy: legacy)
+            manager.profileSchemaVersion = nil
             mergedFromLegacy = true
         }
 
-        manager.ensureDefaults()
+        manager.normalizeProfileList()
 
-        if mergedFromLegacy {
+        if legacyStore || mergedFromLegacy {
             do {
                 try save(manager: manager)
             } catch {
-                warnings.append("Failed to persist merged preferences: \(error.localizedDescription)")
+                warnings.append("Failed to save migrated profiles: \(error.localizedDescription)")
             }
         }
 
@@ -88,7 +87,7 @@ struct VersionStore {
         }
 
         var managerToSave = manager
-        managerToSave.ensureDefaults()
+        managerToSave.normalizeProfileList()
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -132,7 +131,7 @@ struct VersionStore {
             var legacyManager = VersionManager.makeDefault()
 
             if let currentID = root["current_version_id"] as? String,
-               legacyManager.versions[currentID] != nil {
+               VersionManager.defaultVersions[currentID] != nil {
                 legacyManager.currentVersionID = currentID
             }
 
@@ -141,7 +140,7 @@ struct VersionStore {
             }
 
             for (id, payload) in legacyVersions {
-                guard var version = legacyManager.versions[id] ?? VersionManager.defaultVersions[id],
+                guard var version = VersionManager.defaultVersions[id],
                       let dict = payload as? [String: Any] else {
                     continue
                 }

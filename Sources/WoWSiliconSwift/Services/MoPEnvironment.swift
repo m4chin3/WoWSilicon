@@ -13,7 +13,6 @@ struct MoPEnvironment {
     let game: URL
     private let fm = FileManager.default
     static let client = "Wow-64-rebuffed.exe"
-    static let gamePath = "Library/Games/Whitemane/whitemane-18414"
     var prefix: URL { home.appendingPathComponent("WoWSilicon-MoP") }
     var logs: URL { home.appendingPathComponent("Library/Logs/Whitemane-MoP") }
     var runtime: URL { resources.appendingPathComponent("Wine") }
@@ -24,6 +23,20 @@ struct MoPEnvironment {
         [client, "rebuffed.dll", "Data/rebuffed.mpq"].allSatisfy {
             FileManager.default.isReadableFile(atPath: folder.appendingPathComponent($0).path)
         }
+    }
+
+    static func discoverDefaultClient() -> URL? {
+        let fileManager = FileManager.default
+        let folder = fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Games/Whitemane")
+        if isClient(folder) {
+            return folder.appendingPathComponent(client)
+        }
+        guard let candidates = try? fileManager.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles
+        ) else { return nil }
+        let matches = candidates.filter(isClient)
+        guard matches.count == 1, let match = matches.first else { return nil }
+        return match.appendingPathComponent(client)
     }
 
     func validate() throws {
@@ -163,13 +176,10 @@ struct MoPEnvironment {
         let fresh = keys.isDisjoint(with: ["gxapi", "gxwindow", "gxresolution", "videooptionsversion"])
         var defaults = [("gxApi","D3D9"), ("gxWindow","1"), ("gxMaximize","0"), ("hwDetect","0")]
         if fresh {
-            defaults += [("videoOptionsVersion","5"), ("gxRefresh","60/1"), ("farclip","600"),
-                         ("particleDensity","40"), ("waterDetail","1"), ("reflectionMode","0"),
-                         ("groundEffectDensity","40"), ("groundEffectDist","110"),
-                         ("environmentDetail","75"), ("shadowMode","1"), ("terrainLodDist","300"),
-                         ("wmoLodDist","300"), ("terrainTextureLod","1"), ("weatherDensity","1"),
-                         ("worldBaseMip","0"), ("terrainMipLevel","0"), ("componentTextureLevel","0"),
-                         ("textureFilteringMode","5")]
+            defaults += [("videoOptionsVersion","5"), ("gxRefresh","60/1"), ("reflectionMode","0"),
+                         ("groundEffectDist","110"), ("environmentDetail","75"), ("terrainLodDist","300"),
+                         ("wmoLodDist","300"), ("terrainTextureLod","1")]
+            defaults += MoPOptions.pandaDefaults.overrides
         }
         let overrides = options.overrides
         let managed = Set((["gxApi","gxWindow","gxMaximize","hwDetect"] + overrides.map { $0.0 }).map { $0.lowercased() })

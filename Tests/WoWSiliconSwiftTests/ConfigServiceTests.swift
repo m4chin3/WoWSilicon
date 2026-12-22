@@ -107,6 +107,49 @@ final class ConfigServiceTests: XCTestCase {
         XCTAssertEqual(settings.shadowQuality, .low)
     }
 
+    func testWrathFilteringModesRoundTripWithoutBreakingLegacyProfiles() throws {
+        let root = try makeTemporaryDirectory()
+        for (index, filtering) in TextureFiltering.modes.enumerated() {
+            let settings = GraphicsSettings(textureFiltering: filtering)
+            let data = try JSONEncoder().encode(settings)
+            let decoded = try JSONDecoder().decode(GraphicsSettings.self, from: data)
+            XCTAssertEqual(decoded, settings)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            if (2...4).contains(index) {
+                XCTAssertNil(json["textureFiltering"])
+                XCTAssertEqual(json["textureFilteringMode"] as? Int, index)
+            }
+            var profile = makeVersion(wowVersion: "3.3.5a", gamePath: root.path, settings: decoded)
+            try ConfigService.applyGraphicsSettings(for: profile)
+            XCTAssertTrue(try configContent(in: root).contains("SET textureFilteringMode \"\(index)\""))
+            profile.settings.graphicsSettings.textureFiltering = .bilinear
+            XCTAssertEqual(ConfigService.readGraphicsSettings(for: profile).textureFiltering, filtering)
+        }
+    }
+
+    func testWrathReadsAreLocalAndEditsPreserveUnrelatedValues() throws {
+        let root = try makeTemporaryDirectory()
+        let folder = root.appendingPathComponent("WTF")
+        let url = folder.appendingPathComponent("Config.wtf")
+        var profile = makeVersion(wowVersion: "3.3.5a", gamePath: root.path,
+                                  settings: GraphicsSettings(backend: .mtld3d, viewDistance: 1227))
+        XCTAssertEqual(ConfigService.readGraphicsSettings(for: profile), profile.settings.graphicsSettings)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let original = "SET textureFilteringMode \"4\"\r\nSET groundEffectDensity \"40\"\r\nSET farclip \"1277\"\r\nSET maxFPS \"60\"\r\nSET gxVSync \"0\"\r\n"
+        try Data(original.utf8).write(to: url)
+        let synced = ConfigService.readGraphicsSettings(for: profile)
+        XCTAssertEqual(synced.textureFiltering, .anisotropicX8)
+        XCTAssertEqual(synced.backend, .mtld3d)
+        XCTAssertEqual(synced.viewDistance, 1277)
+        XCTAssertEqual(try Data(contentsOf: url), Data(original.utf8))
+        profile.settings.graphicsSettings = synced
+        profile.settings.graphicsSettings.vsync = true
+        try ConfigService.applyGraphicsSettings(for: profile, previous: synced)
+        XCTAssertEqual(try configContent(in: root), original.replacingOccurrences(of: "gxVSync \"0\"", with: "gxVSync \"1\""))
+    }
+
     private func makeVersion(
         wowVersion: String,
         gamePath: String,

@@ -21,6 +21,29 @@ enum ShortcutExportError: LocalizedError {
 }
 
 enum ShortcutExportService {
+    static func createLaunchShortcut(for version: GameVersion) throws -> URL {
+        let name = "Launch \(version.displayName)"
+        guard version.isMoP else {
+            let script = try LaunchService.shared.shortcutShellScript(for: version)
+            return try createSignedShortcut(name: name, shellScript: script)
+        }
+
+        let bundle = Bundle.main
+        guard bundle.bundleURL.pathExtension == "app", let resources = bundle.resourceURL,
+              let game = version.gameDirectoryURL else {
+            throw SetupError("Open the installed WoWSilicon app and select your MoP game folder first.")
+        }
+        let environment = MoPEnvironment(home: FileManager.default.homeDirectoryForCurrentUser,
+                                         resources: resources, game: game)
+        try environment.validate()
+        let snapshot = try MoPShortcut(version: version)
+        let id = UUID()
+        let script = MoPShortcut.script(app: bundle.bundleURL, id: id)
+        let signed = try createSignedShortcut(name: name, shellScript: script)
+        try snapshot.save(id: id)
+        return signed
+    }
+
     static func createSignedShortcut(name: String, shellScript: String) throws -> URL {
         let fileManager = FileManager.default
         let exportDirectory = fileManager.temporaryDirectory
@@ -109,5 +132,57 @@ enum ShortcutExportService {
         let sanitized = components.joined(separator: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return sanitized.isEmpty ? "Launch WoW" : sanitized
+    }
+}
+
+// Signing a workflow must not upload game settings or custom environment values.
+// A shortcut can only name a locally exported snapshot, never an arbitrary file.
+struct MoPShortcut: Codable {
+    static let argument = "--mop-shortcut"
+    private let gamePath: String
+    private let settings: VersionSettings
+
+    init(version: GameVersion) throws {
+        guard version.isMoP, version.gameDirectoryURL != nil else {
+            throw SetupError("Choose a PandaSilicon installation to create a MoP shortcut.")
+        }
+        gamePath = version.gamePath
+        settings = version.settings
+    }
+
+    static func script(app: URL, id: UUID) -> String {
+        let path = LaunchService.shared.shellQuote(app.path)
+        return "/usr/bin/open -n -g \(path) --args \(argument) \(id.uuidString)"
+    }
+
+    private static func file(id: UUID, support: URL?) throws -> URL {
+        guard let base = support ?? FileManager.default.urls(for: .applicationSupportDirectory,
+                                                            in: .userDomainMask).first else {
+            throw SetupError("Could not find Application Support.")
+        }
+        return base.appendingPathComponent(MigrationService.currentDirectoryName)
+            .appendingPathComponent("Shortcuts")
+            .appendingPathComponent(id.uuidString + ".json")
+    }
+
+    func save(id: UUID, support: URL? = nil) throws {
+        let url = try Self.file(id: id, support: support)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try JSONEncoder().encode(self).write(to: url, options: .withoutOverwriting)
+    }
+
+    static func profile(id: UUID, support: URL? = nil) throws -> GameVersion {
+        let url = try file(id: id, support: support)
+        guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              info.isRegularFile == true, info.isSymbolicLink == false,
+              let snapshot = try? JSONDecoder().decode(Self.self, from: Data(contentsOf: url)),
+              var profile = VersionManager.profileTemplates["pandasilicon"] else {
+            throw SetupError("The local MoP shortcut settings are missing or unreadable. Create the shortcut again.")
+        }
+        profile.gamePath = snapshot.gamePath
+        profile.settings = snapshot.settings
+        return profile
     }
 }

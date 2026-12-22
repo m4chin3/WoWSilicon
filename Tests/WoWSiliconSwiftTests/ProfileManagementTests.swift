@@ -2,98 +2,137 @@ import XCTest
 @testable import WoWSiliconSwift
 
 final class ProfileManagementTests: XCTestCase {
-    private func makeManager() throws -> VersionManager {
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
+    override func tearDownWithError() throws {
+        if FileManager.default.fileExists(atPath: root.path) {
+            try FileManager.default.removeItem(at: root)
+        }
+    }
+
+    func testTemplatesAreOnlyUsedForCreation() throws {
         var manager = VersionManager.makeDefault()
-        var custom = try XCTUnwrap(manager.versions["pandasilicon"])
-        custom.id = "custom"
-        custom.displayName = "Custom"
-        custom.gamePath = "/Games/Mists/Wow-64-rebuffed.exe"
-        custom.settings.mopOptions.window = .medium
-        manager.versions[custom.id] = custom
-        manager.setCurrentVersion(id: custom.id)
-        return manager
+        XCTAssertNil(manager.currentVersion)
+        XCTAssertTrue(manager.profileRows.isEmpty)
+        XCTAssertEqual(VersionManager.templateOrder.count, 5)
+        for id in VersionManager.templateOrder {
+            let template = try XCTUnwrap(VersionManager.profileTemplates[id])
+            manager.addProfile(name: "  New profile  ", templateID: id, wantsLauncher: true)
+            let profile = try XCTUnwrap(manager.currentVersion)
+            XCTAssertNotEqual(profile.id, template.id)
+            XCTAssertEqual(profile.displayName, "New profile")
+            XCTAssertEqual(profile.wantsLauncher, template.usesRosettaPatching)
+            XCTAssertEqual(profile.settings, template.settings)
+        }
+        XCTAssertEqual(manager.orderedVersions().count, 5)
+        XCTAssertTrue(Set(manager.versions.keys).isDisjoint(with: VersionManager.templateOrder))
     }
 
     func testEditedProfilesSurviveRelaunchWithoutChangingSettings() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        var manager = try makeManager()
+        var manager = VersionManager.makeDefault()
+        manager.addProfile(name: "First", templateID: "wrathsilicon")
+        manager.addProfile(name: "Custom", templateID: "pandasilicon")
+        manager.updateCurrentVersion {
+            $0.gamePath = "/Games/Mists/Wow-64-rebuffed.exe"
+            $0.settings.mopOptions.window = .medium
+        }
         var expected = try XCTUnwrap(manager.currentVersion)
         expected.displayName = "Mists"
         var rows = manager.profileRows
         rows.reverse()
         rows[0].name = "  Mists  "
         rows[1].name = "Another install"
-        rows[2].hidden = true
         try manager.applyProfileRows(rows)
-        try VersionStore(supportDirectory: root).save(manager: manager)
-        let loaded = VersionStore(supportDirectory: root).loadVersionManager().manager
+        let store = VersionStore(supportDirectory: root)
+        try store.save(manager: manager)
+        let loaded = store.loadVersionManager().manager
         XCTAssertEqual(loaded.currentVersion, expected)
-        XCTAssertEqual(loaded.orderedVersions().map(\.id), rows.filter { !$0.hidden }.map(\.id))
-        XCTAssertEqual(loaded.profileRows.map(\.id), rows.map(\.id))
-        XCTAssertEqual(loaded.profileRows[1].name, "Another install")
-        XCTAssertTrue(loaded.profileRows[2].hidden)
-        XCTAssertNotNil(VersionManager.profileTemplates[rows[2].id])
+        XCTAssertEqual(loaded.orderedVersions().map(\.id), rows.map(\.id))
+        XCTAssertEqual(loaded.profileRows.last?.name, "Another install")
     }
 
-    func testHidingCurrentSelectsFirstVisibleAndRestoringDoesNotStealFocus() throws {
-        var manager = try makeManager()
-        manager.setCurrentVersion(id: "wrathsilicon")
-        var rows = manager.profileRows
-        for i in rows.indices { rows[i].hidden = rows[i].isDefault }
-        try manager.applyProfileRows(rows)
-        XCTAssertEqual(manager.currentVersionID, "custom")
-        manager.setCurrentVersion(id: "wrathsilicon")
-        XCTAssertEqual(manager.currentVersionID, "custom")
-        XCTAssertEqual(manager.orderedVersions().count, 1)
-        for i in rows.indices { rows[i].hidden = false }
-        try manager.applyProfileRows(rows)
-        XCTAssertEqual(manager.orderedVersions().count, rows.count)
-        XCTAssertEqual(manager.currentVersionID, "custom")
-    }
+    func testMigrationKeepsConfiguredProfilesAndNeverRestoresPlaceholders() throws {
+        var old = VersionManager(currentVersionID: "wrathsilicon", versions: VersionManager.defaultVersions)
+        old.versions["wrathsilicon"]?.gamePath = "/Games/Wrath/Wow.exe"
+        old.versions["burningsilicon"]?.launcherExePath = "/Games/Launcher.exe"
+        old.versions["pandasilicon"]?.settings.mopOptions.window = .medium
+        old.profileOrder = ["gone", "pandasilicon", "vanillasilicon", "wrathsilicon", "wrathsilicon"]
+        let file = root.appendingPathComponent("WoWSilicon-MoP/versions.json")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoded = try JSONEncoder().encode(old)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        legacy["hiddenDefaultIDs"] = ["burningsilicon"]
+        try JSONSerialization.data(withJSONObject: legacy).write(to: file)
 
-    func testRemovingLastCustomRestoresOneBuiltIn() throws {
-        var manager = try makeManager()
-        var rows = manager.profileRows
-        rows.reverse()
-        for i in rows.indices { rows[i].hidden = rows[i].isDefault }
-        try manager.applyProfileRows(rows)
-        manager.removeProfile(id: "custom")
-        XCTAssertEqual(manager.orderedVersions().map(\.id), ["pandasilicon"])
+        let store = VersionStore(supportDirectory: root)
+        var manager = store.loadVersionManager().manager
+        XCTAssertEqual(manager.orderedVersions().map(\.id), ["pandasilicon", "wrathsilicon", "burningsilicon"])
+        XCTAssertEqual(manager.currentVersion, old.currentVersion)
+        manager.updateCurrentVersion { $0.gamePath = "" }
+        try store.save(manager: manager)
+        manager = store.loadVersionManager().manager
+        XCTAssertEqual(manager.currentVersionID, "wrathsilicon")
+        manager.removeProfile(id: "wrathsilicon")
         XCTAssertEqual(manager.currentVersionID, "pandasilicon")
         manager.removeProfile(id: "pandasilicon")
-        XCTAssertNotNil(manager.currentVersion)
+        manager.removeProfile(id: "burningsilicon")
+        try store.save(manager: manager)
+        XCTAssertNil(manager.currentVersion)
+        XCTAssertTrue(store.loadVersionManager().manager.versions.isEmpty)
     }
 
-    func testRejectsInvalidEditsWithoutPartialChanges() throws {
-        var manager = try makeManager()
+    func testMigrationPreservesRenamesAndUnconfiguredCustomProfiles() {
+        var manager = VersionManager(currentVersionID: "vanillasilicon", versions: VersionManager.defaultVersions)
+        manager.versions["wrathsilicon"]?.displayName = "My Wrath"
+        manager.versions["custom"] = VersionManager.defaultVersions["vanillasilicon"]
+        manager.versions["custom"]?.id = "custom"
+        manager.normalizeProfileList()
+        XCTAssertEqual(manager.orderedVersions().map(\.id), ["wrathsilicon", "custom"])
+        XCTAssertEqual(manager.currentVersion?.displayName, "My Wrath")
+    }
+
+    func testInvalidEditsAreAtomic() {
+        var manager = VersionManager.makeDefault()
+        manager.addProfile(name: "First", templateID: "wrathsilicon")
+        manager.addProfile(name: "Second", templateID: "wrathsilicon")
         let original = manager.profileRows
         var rows = original
-        rows[0].name = "Updated"
-        rows[1].name = "  \n"
+        rows[0].name = "Renamed"
+        rows[1].name = " \n "
         XCTAssertThrowsError(try manager.applyProfileRows(rows))
-        rows[1].name = "Good"
-        rows[rows.count - 1].hidden = true
-        XCTAssertThrowsError(try manager.applyProfileRows(rows))
-        rows.removeLast()
-        XCTAssertThrowsError(try manager.applyProfileRows(rows))
+        XCTAssertThrowsError(try manager.applyProfileRows([rows[0], rows[0]]))
+        XCTAssertThrowsError(try manager.applyProfileRows([rows[0]]))
         XCTAssertEqual(manager.profileRows, original)
-        var defaults = VersionManager.makeDefault()
-        var all = defaults.profileRows
-        for i in all.indices { all[i].hidden = true }
-        XCTAssertThrowsError(try defaults.applyProfileRows(all))
     }
 
-    func testLegacyStoreAndObsoleteIDsHaveStableOrder() throws {
-        let encoded = try JSONEncoder().encode(makeManager())
-        var manager = try JSONDecoder().decode(VersionManager.self, from: encoded)
-        XCTAssertNil(manager.profileOrder)
-        manager.ensureDefaults()
-        XCTAssertEqual(manager.orderedVersions().map(\.id), VersionManager.defaultOrder + ["custom"])
-        manager.profileOrder = ["custom", "gone", "custom", "wrathsilicon"]
-        manager.hiddenDefaultIDs = ["gone", "custom", "wrathsilicon"]
-        manager.ensureDefaults()
-        XCTAssertEqual(manager.orderedVersions().map(\.id), ["custom", "vanillasilicon", "burningsilicon", "pandasilicon"])
-        XCTAssertEqual(manager.hiddenDefaultIDs, ["wrathsilicon"])
+    func testDuplicateUsesLatestSettingsAndSurvivesSourceRemoval() throws {
+        var manager = VersionManager.makeDefault()
+        manager.addProfile(name: "Mists", templateID: "pandasilicon")
+        let original = try XCTUnwrap(manager.profileRows.first)
+        let copy = original.duplicate(among: manager.profileRows)
+        let second = original.duplicate(among: [original, copy])
+        XCTAssertEqual(second.name, "Mists Copy 2")
+        XCTAssertNotEqual(original.id, copy.id)
+        manager.updateCurrentVersion {
+            $0.gamePath = "/Games/Mists/Wow-64-rebuffed.exe"
+            $0.settings.mopOptions.window = .medium
+        }
+        XCTAssertThrowsError(try manager.applyProfileRows([copy]))
+        XCTAssertEqual(manager.currentVersionID, original.id)
+        try manager.applyProfileRows([copy, second], removing: [original.id])
+        XCTAssertEqual(manager.currentVersionID, copy.id)
+        XCTAssertNil(manager.versions[original.id])
+        XCTAssertEqual(manager.currentVersion?.gamePath, "/Games/Mists/Wow-64-rebuffed.exe")
+        manager.updateCurrentVersion { $0.settings.mopOptions.window = .small }
+        XCTAssertEqual(manager.versions[second.id]?.settings.mopOptions.window, .medium)
+        try manager.applyProfileRows([], removing: [copy.id, second.id])
+        XCTAssertNil(manager.currentVersion)
+    }
+
+    func testClientDescriptions() {
+        let templates = VersionManager.profileTemplates
+        XCTAssertEqual(templates["wrathsilicon"]?.clientDescription, "Wrath of the Lich King · 3.3.5a")
+        XCTAssertEqual(templates["pandasilicon"]?.clientDescription, "Mists of Pandaria · 5.4.8")
+        XCTAssertTrue(VersionManager.genericD3D9Template.clientDescription.contains("Direct3D 9"))
     }
 }

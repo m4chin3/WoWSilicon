@@ -49,15 +49,23 @@ struct OptionsView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     switch selectedTab {
                     case .general:
-                        if viewModel.currentVersion?.isMoP == true {
-                            mopSection(.general)
+                        if isMoP {
+                            MoPGeneralSection(viewModel: viewModel)
+                            Divider()
+                            launchShortcutControls
                         } else {
                             generalSection
                         }
                     case .graphics:
-                        if isMoP { mopSection(.graphics) } else { graphicsSection }
+                        if isMoP {
+                            MoPGameSettings(page: .graphics,
+                                            game: viewModel.currentVersion?.gameDirectoryURL,
+                                            options: viewModel.mopOptionsBinding())
+                        } else {
+                            graphicsSection
+                        }
                     case .audio:
-                        if isMoP { mopSection(.audio) } else { audioSection }
+                        audioSection
                     case .realmlist:
                         realmlistSection
                     case .dependencies:
@@ -99,10 +107,6 @@ struct OptionsView: View {
 
     private var isMoP: Bool { viewModel.currentVersion?.isMoP == true }
 
-    private func mopSection(_ page: MoPOptionsView.Page) -> some View {
-        MoPOptionsView(page: page, options: viewModel.mopOptionsBinding(), viewModel: viewModel)
-    }
-
     private var generalSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             toggleRow(
@@ -141,8 +145,10 @@ struct OptionsView: View {
                     ))
                     .toggleStyle(.checkbox)
                     .disabled(viewModel.isGameOperationInProgress)
-                    Text("Selects SkinLevels instead of other SiliconPatch variants. Turning it off leaves winerosetta enabled. Changes apply to this installation on the next launch.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text("Use this on Whitemane Rebuffed to fix distorted HD character models and gear. It selects the SkinLevels version of SiliconPatch for this installation. Turning it off disables SiliconPatch and keeps winerosetta enabled. Changes take effect on the next launch.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let compatibilityError {
                         Text(compatibilityError).font(.caption).foregroundStyle(.red)
                     }
@@ -169,19 +175,29 @@ struct OptionsView: View {
     private var graphicsSection: some View {
         GraphicsSectionView(
             settings: viewModel.graphicsSettingsBinding(),
-            showsWoWSettings: viewModel.currentVersion?.supportsCustomGraphicsSettings ?? true
+            showsWoWSettings: viewModel.currentVersion?.supportsCustomGraphicsSettings ?? true,
+            isWrath: viewModel.currentVersion?.isWrath == true
         )
     }
 
     private var audioSection: some View {
         VStack(alignment: .leading, spacing: 18) {
-            audioOutputControls
+            if isMoP {
+                MoPAudioDeviceControls(viewModel: viewModel)
+            } else {
+                audioOutputControls
+            }
             Divider()
             toggleRow(
                 "Spatialize Stereo",
-                binding: viewModel.spatializeStereoBinding()
+                binding: isMoP ? viewModel.boolBinding(\.spatializeStereo) : viewModel.spatializeStereoBinding()
             )
             normalizeAudioRow
+            if isMoP {
+                MoPGameSettings(page: .audio,
+                                game: viewModel.currentVersion?.gameDirectoryURL,
+                                options: viewModel.mopOptionsBinding())
+            }
         }
     }
 
@@ -492,7 +508,7 @@ struct OptionsView: View {
 
             Spacer()
 
-            Toggle("", isOn: viewModel.normalizeAudioBinding())
+            Toggle("Normalize Audio", isOn: isMoP ? viewModel.boolBinding(\.normalizeAudio) : viewModel.normalizeAudioBinding())
                 .labelsHidden()
                 .toggleStyle(.switch)
         }
@@ -613,7 +629,11 @@ struct OptionsView: View {
                 viewModel.createLaunchShortcut()
             }
         } message: {
-            Text("macOS sends signed shortcut files to Apple for validation. This shortcut contains the local paths needed to launch the selected game configuration.")
+            if isMoP {
+                Text("macOS sends the shortcut name, app path and a random lookup ID to Apple for validation. WoWSilicon keeps the game path and settings in a separate local copy.")
+            } else {
+                Text("macOS sends signed shortcut files to Apple for validation. This shortcut contains the local paths needed to launch the selected game configuration.")
+            }
         }
     }
 
@@ -901,11 +921,12 @@ struct OptionsView: View {
     }
 }
 
-private struct AudioDevicePopUpButton: NSViewRepresentable {
+struct AudioDevicePopUpButton: NSViewRepresentable {
     @Binding var selection: String
     let systemTitle: String
     let devices: [WineAudioOutputDevice]
     let selectedDeviceIsUnavailable: Bool
+    var unavailableTitle = "Previously selected device (unavailable)"
 
     @Environment(\.isEnabled) private var isEnabled
 
@@ -950,7 +971,7 @@ private struct AudioDevicePopUpButton: NSViewRepresentable {
         if selectedDeviceIsUnavailable, !selection.isEmpty {
             entries.append(Entry(
                 id: selection,
-                title: "Previously selected device (unavailable)",
+                title: unavailableTitle,
                 isEnabled: false
             ))
         }
