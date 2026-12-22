@@ -9,6 +9,8 @@
 This branch adds Whitemane Rebuffed MoP 5.4.8, the Rosetta x87 recovery
 fix and the optional Whitemane Wrath SkinLevels fix. See the
 [compatibility notes](docs/compatibility-fixes.md) for sources and limitations.
+It also removes the original app’s [telemetry](#privacy-and-network-use) and can
+make [launcher apps](#launcher-apps) that start a game directly.
 
 ## Download
 
@@ -57,6 +59,9 @@ MoP uses its own
 64-bit bottle at `~/WoWSilicon-MoP`, borderless display and Direct3D 9.
 Keep using Whitemane for client updates. Select the folder again if it moves.
 
+**Play** changes to **Busy** while the selected profile’s game is running. MoP
+can run only once. For other games, click **Busy** to start another copy.
+
 The launcher uses one shared game icon. It reads `Game.ico` from the fork’s
 Application Support folder or extracts a 48 × 48 icon in memory from a local
 WoW client. A controller symbol appears if neither is available. The launcher
@@ -104,7 +109,8 @@ A launcher uses that snapshot even after its profile changes or is removed.
 Create it again if you move WoWSilicon or the game folder, or want new settings.
 It launches the game from a separate windowless instance. MoP uses its
 dedicated bottle and other games use the bottle currently set in Options.
-Shortcuts made by earlier builds still work.
+Shortcuts made by earlier builds still work if **Allow Running Scripts** is on
+in the Shortcuts app’s advanced settings.
 
 ### Settings and bottles
 
