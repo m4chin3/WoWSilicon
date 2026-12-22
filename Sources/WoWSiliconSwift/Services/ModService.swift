@@ -145,6 +145,7 @@ enum ModService {
         }
 
         var enabledMods = enabledModSet(gamePath: version.gamePath, requiredMods: requiredMods)
+        if SiliconPatchSelection.isPatch(name) { enabledMods = enabledMods.filter { !SiliconPatchSelection.isPatch($0) } }
         enabledMods.insert("mods/" + name)
         try writeDllsFile(enabledMods: enabledMods, gamePath: version.gamePath)
 
@@ -167,6 +168,7 @@ enum ModService {
         var enabledMods = enabledModSet(gamePath: version.gamePath, requiredMods: requiredMods)
 
         if enabled {
+            if SiliconPatchSelection.isPatch(mod.name) { enabledMods = enabledMods.filter { !SiliconPatchSelection.isPatch($0) } }
             enabledMods.insert("mods/" + mod.name)
         } else {
             enabledMods.remove("mods/" + mod.name)
@@ -229,7 +231,8 @@ enum ModService {
 
     private static func writeDllsFile(enabledMods: Set<String>, gamePath: String) throws {
         let dllsURL = gameDirectoryURL(from: gamePath).appendingPathComponent("dlls.txt")
-        let lines = enabledMods.sorted()
+        let entries = enabledMods.sorted()
+        let lines = SiliconPatchSelection.ordered(entries, selecting: entries.first(where: SiliconPatchSelection.isPatch))
         do {
             try lines.joined(separator: "\n").appending("\n").write(to: dllsURL, atomically: true, encoding: .utf8)
         } catch {

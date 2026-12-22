@@ -107,8 +107,8 @@ enum PatchingStatusChecker {
                 requiredFiles.append(gamePath.appendingPathComponent("DivxDecoder.dll.bak"))
             }
 
-            if version.libSiliconPatchSubdirectory != nil && version.settings.enableLibSiliconPatch {
-                requiredFiles.append(gamePath.appendingPathComponent("mods/libSiliconPatch.dll"))
+            if let selected = SiliconPatchSelection.selected(for: version) {
+                requiredFiles.append(gamePath.appendingPathComponent(selected))
             }
 
             if requiredFiles.contains(where: { !fileExists(at: $0) }) {
@@ -236,7 +236,7 @@ enum PatchingStatusChecker {
             )
         }
 
-        if let subdir = version.libSiliconPatchSubdirectory, version.settings.enableLibSiliconPatch {
+        if let subdir = version.libSiliconPatchSubdirectory, SiliconPatchSelection.usesStock(version) {
             expectations.append(
                 ResourceExpectation(
                     relativePath: "mods/libSiliconPatch.dll",

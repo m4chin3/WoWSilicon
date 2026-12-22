@@ -72,9 +72,10 @@ enum PatchService {
             try removeIfExists(gameURL.appendingPathComponent("libDllLdr.dll"))
         }
 
-        if version.settings.enableLibSiliconPatch, let subdir = version.libSiliconPatchSubdirectory {
+        try SiliconPatchSelection.stageWrathFixes(for: version, in: gameURL)
+        if SiliconPatchSelection.usesStock(version), let subdir = version.libSiliconPatchSubdirectory {
             try copyResource(named: "libSiliconPatch", extension: "dll", subdirectory: subdir, to: modsURL.appendingPathComponent("libSiliconPatch.dll"))
-        } else {
+        } else if version.wowVersion != "3.3.5a" {
             try removeIfExists(modsURL.appendingPathComponent("libSiliconPatch.dll"))
         }
 
@@ -435,41 +436,13 @@ enum PatchService {
         }
     }
 
-    private static func updateDllsTxt(in gameDirectory: URL, enableLibSiliconPatch: Bool) throws {
-        let dllsURL = gameDirectory.appendingPathComponent("dlls.txt")
-        var content = (try? String(contentsOf: dllsURL)) ?? ""
-
-        func ensureEntry(_ entry: String) {
-            let lines = content
-                .split(whereSeparator: { $0.isNewline })
-                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-            if !lines.contains(entry.lowercased()) {
-                if !content.hasSuffix("\n") && !content.isEmpty {
-                    content.append("\n")
-                }
-                content.append(entry)
-                content.append("\n")
-            }
-        }
-
-        ensureEntry("mods/winerosetta.dll")
-        if enableLibSiliconPatch {
-            ensureEntry("mods/libSiliconPatch.dll")
-        } else {
-            content = content
-                .split(whereSeparator: { $0.isNewline })
-                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { line in
-                    let lower = line.lowercased()
-                    return lower != "mods/libsiliconpatch.dll" && lower != "libsiliconpatch.dll"
-                }
-                .joined(separator: "\n")
-            if !content.isEmpty {
-                content.append("\n")
-            }
-        }
-
-        try content.write(to: dllsURL, atomically: true, encoding: .utf8)
+    static func updateDllsTxt(in gameDirectory: URL, for version: GameVersion) throws {
+        let url = gameDirectory.appendingPathComponent("dlls.txt")
+        let lines = FileManager.default.fileExists(atPath: url.path)
+            ? try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines) : []
+        let selected = SiliconPatchSelection.selected(for: version)
+        let output = SiliconPatchSelection.ordered(lines, selecting: selected)
+        try (output.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
     private static func removeDllEntries(in gameDirectory: URL) throws {

@@ -67,11 +67,10 @@ final class ModManagerViewModel: ObservableObject, Identifiable {
         Task.detached { [weak self] in
             guard let self else { return }
             do {
-                let updated = try ModService.setMod(mod, enabled: enabled, version: self.version)
+                _ = try ModService.setMod(mod, enabled: enabled, version: self.version)
+                let mods = try ModService.scanMods(version: self.version, supportsDLL: self.supportsDLL)
                 Task { @MainActor in
-                    if let index = self.mods.firstIndex(of: mod) {
-                        self.mods[index] = updated
-                    }
+                    self.mods = mods
                     self.isPerformingAction = false
                 }
             } catch {
