@@ -15,7 +15,6 @@ struct OptionsView: View {
     @State private var realmlistMultipleURLs: [URL] = []
     @State private var showsAudioDetails = false
     @State private var showsNormalizeAudioHelp = false
-    @State private var showsShortcutExportConfirmation = false
     @State private var hasLoadedAudioDevices = false
 
     var body: some View {
@@ -52,7 +51,7 @@ struct OptionsView: View {
                         if isMoP {
                             MoPGeneralSection(viewModel: viewModel)
                             Divider()
-                            launchShortcutControls
+                            launcherAppControls
                         } else {
                             generalSection
                         }
@@ -162,7 +161,7 @@ struct OptionsView: View {
             wineBottleControls
             Divider()
                 .padding(.vertical, 4)
-            launchShortcutControls
+            launcherAppControls
             Divider()
                 .padding(.vertical, 4)
             Button("About This Build") {
@@ -573,35 +572,35 @@ struct OptionsView: View {
         }
     }
 
-    private var launchShortcutControls: some View {
+    private var launcherAppControls: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Launch Shortcut")
+            Text("Launcher App")
                 .font(.headline)
 
-            Text("Create a native macOS Shortcut using the current configuration. Its settings stay frozen until you create a new shortcut.")
+            Text("Create an app that starts this game directly, for the Dock or Spotlight. It keeps the current settings until you create it again.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 10) {
                 Button {
-                    showsShortcutExportConfirmation = true
+                    viewModel.createLauncherApp()
                 } label: {
-                    Label("Create Shortcut…", systemImage: "square.and.arrow.up")
+                    Label("Create Launcher App…", systemImage: "app.badge")
                 }
                 .buttonStyle(.bordered)
-                .disabled(!viewModel.canLaunch || viewModel.isShortcutExportInProgress)
+                .disabled(!viewModel.canLaunch || viewModel.isLauncherAppInProgress)
 
-                if viewModel.isShortcutExportInProgress {
+                if viewModel.isLauncherAppInProgress {
                     ProgressView()
                         .controlSize(.small)
-                    Text("Signing shortcut…")
+                    Text("Creating launcher…")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
 
-            if let feedback = viewModel.shortcutExportFeedback {
+            if let feedback = viewModel.launcherAppFeedback {
                 Label(
                     feedback.message,
                     systemImage: feedback.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
@@ -609,14 +608,6 @@ struct OptionsView: View {
                 .font(.caption)
                 .foregroundStyle(feedback.isError ? .red : .green)
             }
-        }
-        .alert("Create Launch Shortcut?", isPresented: $showsShortcutExportConfirmation) {
-            Button("Cancel", role: .cancel) {}
-            Button("Create") {
-                viewModel.createLaunchShortcut()
-            }
-        } message: {
-            Text("macOS sends the shortcut name, app path and a random lookup ID to Apple for validation. WoWSilicon keeps the game path and settings in a separate local copy.")
         }
     }
 

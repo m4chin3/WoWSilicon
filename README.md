@@ -93,17 +93,18 @@ texture preset. **Restore Defaults** applies the Panda defaults for that tab.
 **Clear Overrides** stops applying the selected tab’s game settings on future
 launches. It leaves the window mode and existing game file unchanged.
 
-### Launch shortcuts
+### Launcher apps
 
-Choose **Options → General → Create Shortcut…** to export a macOS shortcut for
-the selected profile. Signing sends the shortcut name, launcher path and a
-random identifier to Apple. The game path and launcher settings, including
-custom environment variables, stay in a local snapshot under
-`~/Library/Application Support/WoWSilicon/Shortcuts`.
-A shortcut uses that snapshot even after its profile changes or is removed.
-Recreate it if you move the launcher or game folder, or want new settings.
+Choose **Options → General → Create Launcher App…** to make a small app that
+starts the selected profile’s game directly, for example from the Dock or
+Spotlight. It is created on your Mac and nothing is sent anywhere. The game path
+and launcher settings, including custom environment variables, stay in a local
+snapshot under `~/Library/Application Support/WoWSilicon/Shortcuts`.
+A launcher uses that snapshot even after its profile changes or is removed.
+Create it again if you move WoWSilicon or the game folder, or want new settings.
 It launches the game from a separate windowless instance. MoP uses its
 dedicated bottle and other games use the bottle currently set in Options.
+Shortcuts made by earlier builds still work.
 
 ### Settings and bottles
 
@@ -122,7 +123,6 @@ never uploads logs. The launcher connects to the internet only when you:
 - install, update or check addons, which contacts each addon’s Git host
 - install the Visual C++ runtime (Microsoft) or Wine Mono (downloaded by Wine)
 - install Rosetta or Git, which opens Apple’s installers
-- create a launch shortcut, which macOS signs through Apple
 
 Games, their own launchers and other programs you run in Wine make their own connections.
 

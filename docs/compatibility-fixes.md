@@ -36,7 +36,7 @@ variant. The setting follows the game folder and takes effect on next launch.
 
 PandaSilicon has its own settings on each profile.
 
-- **General** offers WDB cleanup, folder access and native [launch shortcuts](../README.md#launch-shortcuts).
+- **General** offers WDB cleanup, folder access and [launcher apps](../README.md#launcher-apps).
 - **Graphics** includes window mode, resolution, frame limits, VSync, filtering, texture resolution,
   shadows and distance settings. Values use the [5.4.8 graphics options](https://github.com/Gethe/wow-ui-source/blob/5.4.8/FrameXML/GraphicsQualityLevels.lua).
 - **Audio** offers game volumes, spatial stereo, normalization and Wine device

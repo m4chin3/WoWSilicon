@@ -38,8 +38,8 @@ final class MainDashboardViewModel: ObservableObject {
     @Published private(set) var isAudioOutputBusy: Bool = false
     @Published private(set) var isWineConfigurationLoading: Bool = false
     @Published private(set) var isWineTerminalLoading: Bool = false
-    @Published private(set) var isShortcutExportInProgress: Bool = false
-    @Published private(set) var shortcutExportFeedback: PatchFeedback?
+    @Published private(set) var isLauncherAppInProgress: Bool = false
+    @Published private(set) var launcherAppFeedback: PatchFeedback?
     @Published private(set) var isApplyingVanillaTweaks: Bool = false
     @Published private(set) var isOptionAsAltBusy: Bool = false
     @Published private(set) var optionAsAltStatus: OptionAsAltStatus = .unknown
@@ -669,40 +669,32 @@ final class MainDashboardViewModel: ObservableObject {
         }
     }
 
-    func createLaunchShortcut() {
-        guard !isShortcutExportInProgress, let version = versionManager.currentVersion else { return }
-        isShortcutExportInProgress = true
-        shortcutExportFeedback = nil
+    func createLauncherApp() {
+        guard !isLauncherAppInProgress, let version = versionManager.currentVersion else { return }
+        let panel = NSSavePanel()
+        panel.title = "Create Launcher App"
+        panel.prompt = "Create"
+        panel.message = "Choose a name and folder for the launcher."
+        panel.nameFieldStringValue = LauncherAppService.suggestedName(for: version)
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        isLauncherAppInProgress = true
+        launcherAppFeedback = nil
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            do {
-                let shortcutURL = try ShortcutExportService.createLaunchShortcut(for: version)
-                DispatchQueue.main.async {
-                    do {
-                        try ShortcutExportService.openForImport(shortcutURL)
-                        self.isShortcutExportInProgress = false
-                        self.shortcutExportFeedback = PatchFeedback(
-                            title: "Shortcut Created",
-                            message: "The shortcut is ready to add in Shortcuts.",
-                            isError: false
-                        )
-                    } catch {
-                        self.isShortcutExportInProgress = false
-                        self.shortcutExportFeedback = PatchFeedback(
-                            title: "Shortcut Export Failed",
-                            message: error.localizedDescription,
-                            isError: true
-                        )
-                    }
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    self.isShortcutExportInProgress = false
-                    self.shortcutExportFeedback = PatchFeedback(
-                        title: "Shortcut Export Failed",
-                        message: error.localizedDescription,
-                        isError: true
+            let result = Result { try LauncherAppService.createLauncher(for: version, at: destination) }
+            DispatchQueue.main.async {
+                self?.isLauncherAppInProgress = false
+                switch result {
+                case .success:
+                    self?.launcherAppFeedback = PatchFeedback(
+                        title: "Launcher Created", message: "\(destination.lastPathComponent) is ready to use.", isError: false
+                    )
+                    NSWorkspace.shared.activateFileViewerSelecting([destination])
+                case .failure(let error):
+                    self?.launcherAppFeedback = PatchFeedback(
+                        title: "Launcher Not Created", message: error.localizedDescription, isError: true
                     )
                 }
             }
