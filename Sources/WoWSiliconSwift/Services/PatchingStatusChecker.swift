@@ -30,6 +30,15 @@ enum PatchingStatusChecker {
             )
         }
 
+        if version.isMoP {
+            let valid = MoPEnvironment.isClient(gameURL)
+            return PatchStatusDescriptor(applied: valid, text: valid ? "Ready" : "MoP client missing",
+                                         level: valid ? .success : .error, actionable: false)
+        }
+        if version.pointsToMoP {
+            return PatchStatusDescriptor(applied: false, text: "Use PandaSilicon", level: .error, actionable: false)
+        }
+
         if version.profileKind == .genericD3D9 {
             guard let executableURL = version.gameExecutableURL,
                   fileExists(at: executableURL) else {

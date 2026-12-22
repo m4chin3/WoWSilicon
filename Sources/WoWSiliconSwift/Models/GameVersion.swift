@@ -438,9 +438,14 @@ struct GameVersion: Codable, Identifiable, Equatable, Sendable {
 
     var hasLauncher: Bool { !launcherExePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var isWorldOfWarcraft: Bool { profileKind == .worldOfWarcraft }
+    var isMoP: Bool { isWorldOfWarcraft && wowVersion == "5.4.8" }
+    var pointsToMoP: Bool {
+        guard let folder = gameDirectoryURL else { return false }
+        return FileManager.default.fileExists(atPath: folder.appendingPathComponent(MoPEnvironment.client).path)
+    }
     var supportsAddons: Bool { isWorldOfWarcraft }
-    var supportsRealmlist: Bool { isWorldOfWarcraft }
-    var supportsCustomGraphicsSettings: Bool { isWorldOfWarcraft }
+    var supportsRealmlist: Bool { isWorldOfWarcraft && !isMoP }
+    var supportsCustomGraphicsSettings: Bool { isWorldOfWarcraft && !isMoP }
 
     var libSiliconPatchSubdirectory: String? {
         switch wowVersion {
@@ -599,8 +604,14 @@ struct VersionManager: Codable, Sendable {
     static let defaultOrder = [
         "vanillasilicon",
         "burningsilicon",
-        "wrathsilicon"
+        "wrathsilicon",
+        "pandasilicon"
     ]
+
+    private static let defaultMoPPath: String = {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(MoPEnvironment.gamePath)
+        return MoPEnvironment.isClient(folder) ? folder.appendingPathComponent(MoPEnvironment.client).path : ""
+    }()
 
     static let defaultVersions: [String: GameVersion] = [
         "vanillasilicon": GameVersion(
@@ -635,6 +646,17 @@ struct VersionManager: Codable, Sendable {
             usesRosettaPatching: true,
             optimizationLevel: .high,
             settings: VersionSettings(autoDeleteWdb: true, enableLibSiliconPatch: true)
+        ),
+        "pandasilicon": GameVersion(
+            id: "pandasilicon",
+            displayName: "PandaSilicon (5.4.8)",
+            wowVersion: "5.4.8",
+            gamePath: defaultMoPPath,
+            executableName: MoPEnvironment.client,
+            supportsVanillaTweaks: false,
+            supportsDLLLoading: false,
+            usesRosettaPatching: false,
+            settings: VersionSettings(autoDeleteWdb: false, x87Backend: .disabled)
         )
     ]
 

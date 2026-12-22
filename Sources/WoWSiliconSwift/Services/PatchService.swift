@@ -29,6 +29,9 @@ enum PatchServiceError: LocalizedError {
 
 enum PatchService {
     static func applyGamePatch(for version: GameVersion) throws {
+        guard !version.isMoP, !version.pointsToMoP else {
+            throw PatchServiceError.fileOperationFailed("MoP does not use 32-bit game patches.")
+        }
         guard !version.gamePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let gameURL = version.gameDirectoryURL else {
             throw PatchServiceError.gamePathMissing
@@ -84,7 +87,7 @@ enum PatchService {
         try removeIfExists(gameURL.appendingPathComponent("rosettax87", isDirectory: true))
 
         try normalizeRootDllMods(in: gameURL)
-        try updateDllsTxt(in: gameURL, enableLibSiliconPatch: version.settings.enableLibSiliconPatch && version.libSiliconPatchSubdirectory != nil)
+        try updateDllsTxt(in: gameURL, for: version)
 
         if version.usesRosettaPatching && version.supportsDLLLoading {
             try patchDivxDecoder(gameURL: gameURL, customVariables: version.settings.environmentVariables)
@@ -191,6 +194,9 @@ enum PatchService {
     }
 
     static func installD3D9DLL(for version: GameVersion) throws {
+        guard !version.isMoP, !version.pointsToMoP else {
+            throw PatchServiceError.fileOperationFailed("MoP does not use 32-bit game patches.")
+        }
         guard let gameURL = version.gameDirectoryURL else {
             throw PatchServiceError.gamePathMissing
         }
@@ -206,6 +212,9 @@ enum PatchService {
     }
 
     static func removeGamePatch(for version: GameVersion) throws {
+        guard !version.isMoP, !version.pointsToMoP else {
+            throw PatchServiceError.fileOperationFailed("MoP does not use 32-bit game patches.")
+        }
         guard !version.gamePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let gameURL = version.gameDirectoryURL else {
             throw PatchServiceError.gamePathMissing

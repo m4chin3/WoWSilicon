@@ -62,6 +62,7 @@ final class MainDashboardViewModel: ObservableObject {
     private var versionManager: VersionManager
     private var userPrefs: UserPrefs
     private var pendingVanillaTweaksLaunch = false
+    @Published private(set) var isMoPRunning = false
     private var launchTask: Task<Void, Never>?
     private var optionsSessionInitialVanillaTweaksParameters: String?
     private var optionsSessionInitialVersionID: String?
@@ -126,7 +127,7 @@ final class MainDashboardViewModel: ObservableObject {
         newVersion.id = newID
         newVersion.displayName = name
         newVersion.gamePath = ""
-        newVersion.wantsLauncher = newVersion.isWorldOfWarcraft && wantsLauncher
+        newVersion.wantsLauncher = newVersion.usesRosettaPatching && wantsLauncher
         newVersion.launcherExePath = ""
         versionManager.versions[newID] = newVersion
         versionManager.setCurrentVersion(id: newID)
@@ -290,9 +291,10 @@ final class MainDashboardViewModel: ObservableObject {
 
     private func forceQuitWine(launchAfter version: GameVersion?) {
         guard !isForceQuittingWine else { return }
+        let isMoP = (version ?? currentVersion)?.isMoP == true
         isForceQuittingWine = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            LaunchService.forceQuitWine()
+            LaunchService.forceQuitWine(isMoP: isMoP)
             let remainingProcessCount = WineProcessMonitor.waitForApplicationProcessExit()
             DispatchQueue.main.async {
                 self?.isForceQuittingWine = false
@@ -354,9 +356,10 @@ final class MainDashboardViewModel: ObservableObject {
 
     func selectGamePath() {
         let panel = NSOpenPanel()
-        panel.title = "Select Game Executable"
+        let mop = currentVersion?.isMoP == true
+        panel.title = mop ? "Choose MoP folder or Wow-64-rebuffed.exe" : "Select Game Executable"
         panel.prompt = "Choose"
-        panel.canChooseDirectories = false
+        panel.canChooseDirectories = mop
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [UTType(filenameExtension: "exe")].compactMap { $0 }
@@ -367,7 +370,20 @@ final class MainDashboardViewModel: ObservableObject {
         }
     }
 
-    func setGamePath(_ url: URL) {
+    func setGamePath(_ selection: URL) {
+        let url: URL
+        if currentVersion?.isMoP == true {
+            let isFolder = (try? selection.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            let folder = isFolder ? selection : selection.deletingLastPathComponent()
+            guard (isFolder || selection.lastPathComponent.lowercased() == MoPEnvironment.client.lowercased()),
+                  MoPEnvironment.isClient(folder) else {
+                patchFeedback = PatchFeedback(title: "Choose Whitemane MoP", message: "Select the folder containing Wow-64-rebuffed.exe, rebuffed.dll and Data/rebuffed.mpq.", isError: true)
+                return
+            }
+            url = folder.appendingPathComponent(MoPEnvironment.client)
+        } else {
+            url = selection
+        }
         updateCurrentVersion { version in
             version.gamePath = url.path
             version.executableName = url.lastPathComponent
@@ -400,7 +416,7 @@ final class MainDashboardViewModel: ObservableObject {
     }
 
     func beginOptionsSession() {
-        guard !hasActiveOptionsSession else { return }
+        guard currentVersion?.isMoP != true, !hasActiveOptionsSession else { return }
 
         optionsSessionInitialVersionID = versionManager.currentVersionID
         optionsSessionInitialVanillaTweaksParameters = versionManager.currentVersion?.settings.vanillaTweaksParameters
@@ -685,6 +701,23 @@ final class MainDashboardViewModel: ObservableObject {
         guard !isGameOperationInProgress, !isCheckingWineProcesses, launchTask == nil else { return }
 
         patchFeedback = nil
+        if currentVersion.isMoP {
+            guard !isMoPRunning else { return }
+            isMoPRunning = true
+            Task { [weak self] in
+                guard let self else { return }
+                defer {
+                    self.isMoPRunning = false
+                    self.refreshSnapshot()
+                }
+                do {
+                    try await self.launchService.launch(version: currentVersion)
+                } catch {
+                    self.patchFeedback = PatchFeedback(title: "MoP Launch", message: error.localizedDescription, isError: true)
+                }
+            }
+            return
+        }
         isCheckingWineProcesses = true
         isGameOperationInProgress = true
 
@@ -1505,7 +1538,7 @@ final class MainDashboardViewModel: ObservableObject {
         currentVersion = syncCursorSizeMultiplierFromConfig(for: currentVersion)
 
         versionDisplayName = currentVersion.displayName
-        subtitleText = currentVersion.isWorldOfWarcraft
+        subtitleText = currentVersion.isMoP ? "Whitemane Rebuffed · Mists of Pandaria · 64-bit" : currentVersion.isWorldOfWarcraft
             ? "Launch World Of Warcraft from 2006-2010 on Apple Silicon Macs"
             : "Launch a 32-bit Direct3D 9 game on Apple Silicon"
         self.currentVersion = currentVersion

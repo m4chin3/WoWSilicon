@@ -47,7 +47,13 @@ struct OptionsView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     switch selectedTab {
                     case .general:
-                        generalSection
+                        if viewModel.currentVersion?.isMoP == true {
+                            Text("Whitemane Rebuffed · 5.4.8 · 64-bit")
+                                .font(.headline)
+                            Text("MoP uses its own Wine bottle at ~/WoWSilicon-MoP and opens borderless. Adjust graphics in the game. Wrath patches and x87 settings are disabled for this profile.")
+                        } else {
+                            generalSection
+                        }
                     case .graphics:
                         graphicsSection
                     case .audio:
@@ -142,7 +148,8 @@ struct OptionsView: View {
     }
 
     private var availableTabs: [OptionsTab] {
-        OptionsTab.allCases.filter { tab in
+        if viewModel.currentVersion?.isMoP == true { return [.general] }
+        return OptionsTab.allCases.filter { tab in
             tab != .realmlist || viewModel.currentVersion?.supportsRealmlist != false
         }
     }

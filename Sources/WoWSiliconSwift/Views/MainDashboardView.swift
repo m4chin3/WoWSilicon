@@ -43,6 +43,7 @@ struct MainDashboardView: View {
                 .padding(.horizontal, 32)
 
                 MainContentView(
+                    isMoP: viewModel.currentVersion?.isMoP == true,
                     gamePathLabel: viewModel.currentVersion?.isWorldOfWarcraft == false ? "Executable:" : "Game Path:",
                     gamePatchLabel: viewModel.currentVersion?.isWorldOfWarcraft == false ? "D3D9 Patch:" : "Game Patch:",
                     gameStatus: viewModel.gamePathStatus,
@@ -70,6 +71,7 @@ struct MainDashboardView: View {
                 .frame(minHeight: 0, maxHeight: .infinity)
 
                 BottomBarView(
+                    isMoP: viewModel.currentVersion?.isMoP == true,
                     supportsAddons: viewModel.supportsAddons,
                     supportsMods: viewModel.supportsMods,
                     onOptions: { showOptionsSheet = true },
@@ -88,7 +90,8 @@ struct MainDashboardView: View {
                     },
                     onPlay: viewModel.launchGame,
                     canPlay: viewModel.canLaunch,
-                    isBusy: viewModel.isGameOperationInProgress
+                    isBusy: (viewModel.currentVersion?.isMoP == true && viewModel.isMoPRunning)
+                        || viewModel.isGameOperationInProgress
                         || viewModel.isForceQuittingWine
                         || viewModel.isCheckingWineProcesses
                         || wineMigration.isMigrationInProgress
@@ -207,7 +210,7 @@ struct MainDashboardView: View {
         } message: {
             let count = viewModel.wineProcessCount
             let noun = count == 1 ? "process is" : "processes are"
-            Text("\(count) Wine-related \(noun) already running. You can close the existing Wine session first or launch another game instance.")
+            Text("\(count) Wine-related \(noun) already running. Close and Launch stops only the selected bottle.")
         }
         .onChange(of: viewModel.patchFeedback) { _, feedback in
             guard let feedback else { return }
@@ -345,7 +348,7 @@ struct HeaderView: View {
                     Button("Cancel", role: .cancel) { }
                     Button("Force Quit", role: .destructive) { onForceQuitWine() }
                 } message: {
-                    Text("This will immediately force quit all detected Wine processes, including any running game or other Wine application. Use it when Wine remains active after the game closes or the game has frozen.")
+                    Text("This closes every game in the selected Wine bottle. Games in other bottles will keep running.")
                 }
 
                 Button {
@@ -434,11 +437,12 @@ struct HeaderView: View {
             return "No Wine processes detected"
         }
         let noun = wineProcessCount == 1 ? "process is" : "processes are"
-        return "\(wineProcessCount) Wine-related \(noun) running. Click to force quit them."
+        return "\(wineProcessCount) Wine-related \(noun) running. Click to stop the selected bottle only."
     }
 }
 
 struct MainContentView: View {
+    let isMoP: Bool
     let gamePathLabel: String
     let gamePatchLabel: String
     let gameStatus: StatusValue
@@ -493,16 +497,26 @@ struct MainContentView: View {
                 .opacity(0.8)
 
             VStack(alignment: .leading, spacing: 12) {
-                PatchRow(
-                    label: gamePatchLabel,
-                    status: gamePatchStatus,
-                    primaryActionTitle: "Patch",
-                    secondaryActionTitle: "Unpatch",
-                    primaryDisabled: isGameOperationInProgress || !isGamePatchActionable || isGamePatched,
-                    secondaryDisabled: isGameOperationInProgress || !isGamePatchActionable || !isGamePatched,
-                    primaryAction: onPatchGame,
-                    secondaryAction: onUnpatchGame
-                )
+                if isMoP {
+                    HStack {
+                        Text("64-bit Wine")
+                        Spacer()
+                        StatusLabel(value: gamePatchStatus)
+                    }
+                    Text("Dedicated MoP bottle · Borderless window · Direct3D 9")
+                        .foregroundStyle(.secondary)
+                } else {
+                    PatchRow(
+                        label: gamePatchLabel,
+                        status: gamePatchStatus,
+                        primaryActionTitle: "Patch",
+                        secondaryActionTitle: "Unpatch",
+                        primaryDisabled: isGameOperationInProgress || !isGamePatchActionable || isGamePatched,
+                        secondaryDisabled: isGameOperationInProgress || !isGamePatchActionable || !isGamePatched,
+                        primaryAction: onPatchGame,
+                        secondaryAction: onUnpatchGame
+                    )
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -622,6 +636,7 @@ struct PatchRow: View {
 }
 
 struct BottomBarView: View {
+    let isMoP: Bool
     let supportsAddons: Bool
     let supportsMods: Bool
     let onOptions: () -> Void
@@ -635,14 +650,21 @@ struct BottomBarView: View {
         HStack(alignment: .center, spacing: 16) {
             HStack(spacing: 12) {
                 BottomActionButton(title: "Options", action: onOptions)
-                BottomActionButton(title: "Troubleshooting", action: onTroubleshooting)
+                if isMoP {
+                    BottomActionButton(title: "MoP Logs", action: {
+                        let logs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Whitemane-MoP")
+                        NSWorkspace.shared.open(logs)
+                    })
+                } else {
+                    BottomActionButton(title: "Troubleshooting", action: onTroubleshooting)
+                }
                 BottomActionButton(title: "Addons", action: onAddons, disabled: !supportsAddons)
-                BottomActionButton(title: "Mods", action: onMods, disabled: !supportsMods)
+                if !isMoP { BottomActionButton(title: "Mods", action: onMods, disabled: !supportsMods) }
             }
 
             Spacer(minLength: 20)
 
-            Button("Play", action: onPlay)
+            Button(isMoP && isBusy ? "Busy" : "Play", action: onPlay)
                 .buttonStyle(.play)
                 .disabled(!canPlay || isBusy)
         }
@@ -717,6 +739,7 @@ private struct AddVersionSheet: View {
         ("vanillasilicon", "VanillaSilicon (1.12.1)"),
         ("burningsilicon", "BurningSilicon (2.4.3)"),
         ("wrathsilicon", "WrathSilicon (3.3.5a)"),
+        ("pandasilicon", "PandaSilicon (5.4.8)"),
         (VersionManager.genericD3D9TemplateID, "Non-WoW game (32-bit D3D9)")
     ]
 
@@ -756,7 +779,7 @@ private struct AddVersionSheet: View {
                 }
             }
 
-            if selectedBaseID != VersionManager.genericD3D9TemplateID {
+            if selectedBaseID != VersionManager.genericD3D9TemplateID && selectedBaseID != "pandasilicon" {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -779,7 +802,7 @@ private struct AddVersionSheet: View {
                     onAdd(
                         name,
                         selectedBaseID,
-                        selectedBaseID == VersionManager.genericD3D9TemplateID ? false : useLauncher
+                        VersionManager.profileTemplates[selectedBaseID]?.usesRosettaPatching == true && useLauncher
                     )
                 }
                 .keyboardShortcut(.defaultAction)

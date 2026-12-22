@@ -105,6 +105,22 @@ final class LaunchService: @unchecked Sendable {
     private init() {}
 
     func launch(version: GameVersion) async throws {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let mop = home.appendingPathComponent("WoWSilicon-MoP", isDirectory: true)
+        guard mop.resolvingSymlinksInPath().path != WineBottleService.currentBottleURL().resolvingSymlinksInPath().path else {
+            throw SetupError("Choose a different Wine bottle for Wrath before launching.")
+        }
+        if version.isMoP {
+            guard let game = version.gameDirectoryURL, let resources = Bundle.main.resourceURL else {
+                throw PatchServiceError.gamePathMissing
+            }
+            let env = MoPEnvironment(home: FileManager.default.homeDirectoryForCurrentUser, resources: resources, game: game)
+            try await Task.detached(priority: .userInitiated) {
+                try env.launch(movable: false) { _, _ in }
+            }.value
+            return
+        }
+        guard !version.pointsToMoP else { throw SetupError("Choose the PandaSilicon profile for MoP.") }
         try Task.checkCancellation()
         let preparation = Task.detached(priority: .userInitiated) { [self] in
             try Task.checkCancellation()
@@ -272,6 +288,7 @@ final class LaunchService: @unchecked Sendable {
     }
 
     func shortcutShellScript(for version: GameVersion) throws -> String {
+        guard !version.isMoP, !version.pointsToMoP else { throw SetupError("Use PandaSilicon to launch MoP.") }
         let configuration = try prepareLaunchArtifacts(
             for: version,
             performPrelaunchActions: false
@@ -884,31 +901,15 @@ final class LaunchService: @unchecked Sendable {
 
     // MARK: - Force quit
 
-    static func forceQuitWine() {
-        if let wineserverURL = BundledWineRuntime.wineserverExecutableURL() {
-            _ = try? ProcessRunner.run(
-                executablePath: wineserverURL.path,
-                arguments: ["-k"],
-                environment: BundledWineRuntime.makeEnvironment(),
-                timeout: 5
-            )
-            if WineProcessMonitor.waitForApplicationProcessExit(timeout: 2) == 0 {
-                return
-            }
-        }
-
-        let currentProcessID = ProcessInfo.processInfo.processIdentifier
-
-        // A Wine helper can create another child while the session is being torn down.
-        // Rescan briefly so the button also catches that final helper process.
-        for pass in 0..<3 {
-            guard let processIDs = WineProcessMonitor.currentProcessIDs() else { return }
-            for processID in processIDs where processID != currentProcessID {
-                kill(processID, SIGKILL)
-            }
-            if pass < 2 {
-                usleep(250_000)
-            }
-        }
+    static func forceQuitWine(isMoP: Bool = false) {
+        guard let server = BundledWineRuntime.wineserverExecutableURL() else { return }
+        let mop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("WoWSilicon-MoP")
+        let shared = WineBottleService.currentBottleURL()
+        guard mop.resolvingSymlinksInPath().path != shared.resolvingSymlinksInPath().path else { return }
+        // A process-name fallback would also terminate other bottles.
+        _ = try? ProcessRunner.run(
+            executablePath: server.path, arguments: ["-k"],
+            environment: BundledWineRuntime.makeEnvironment(winePrefixURL: isMoP ? mop : shared), timeout: 5
+        )
     }
 }

@@ -74,7 +74,7 @@ enum ModService {
     }
 
     static func scanMods(version: GameVersion, supportsDLL: Bool) throws -> [ModInfo] {
-        guard supportsDLL else { throw ModServiceError.modsNotSupported }
+        guard supportsDLL, !version.isMoP, !version.pointsToMoP else { throw ModServiceError.modsNotSupported }
         guard !version.gamePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let gameURL = version.gameDirectoryURL else {
             throw ModServiceError.gamePathMissing
@@ -114,7 +114,7 @@ enum ModService {
     }
 
     static func installMod(from sourceURL: URL, version: GameVersion, supportsDLL: Bool) throws -> ModInfo {
-        guard supportsDLL else { throw ModServiceError.modsNotSupported }
+        guard supportsDLL, !version.isMoP, !version.pointsToMoP else { throw ModServiceError.modsNotSupported }
         guard !version.gamePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let gameURL = version.gameDirectoryURL else {
             throw ModServiceError.gamePathMissing
@@ -157,6 +157,7 @@ enum ModService {
     }
 
     static func setMod(_ mod: ModInfo, enabled: Bool, version: GameVersion) throws -> ModInfo {
+        guard !version.isMoP, !version.pointsToMoP else { throw ModServiceError.modsNotSupported }
         guard !mod.required else { return mod }
         guard !version.gamePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw ModServiceError.gamePathMissing
@@ -186,6 +187,7 @@ enum ModService {
     }
 
     static func delete(mod: ModInfo, version: GameVersion) throws {
+        guard !version.isMoP, !version.pointsToMoP else { throw ModServiceError.modsNotSupported }
         guard !mod.required else { return }
         do {
             try FileManager.default.removeItem(atPath: mod.path)

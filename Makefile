@@ -99,6 +99,7 @@ bundle: build validate_wine_runtime audio_helper
 	@mkdir -p "$(APP_BUNDLE)/Contents/Resources/Audio"
 	@cp "$(AUDIO_HELPER)" "$(APP_BUNDLE)/Contents/Resources/Audio/"
 	@find "$(APP_BUNDLE)/Contents/Resources/Wine" -name '.DS_Store' -delete
+	@tools/build_mop_window.sh "$(APP_BUNDLE)/Contents/Resources"
 	@cp "$(APP_ICON)" "$(APP_BUNDLE)/Contents/Resources/turtle.icns"
 	@xattr -cr "$(APP_BUNDLE)"
 	@if [ -n "$(CODESIGN_IDENTITY)" ]; then \

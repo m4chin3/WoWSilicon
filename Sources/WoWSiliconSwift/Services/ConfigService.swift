@@ -25,6 +25,7 @@ struct ConfigService {
     // MARK: - Public API
 
     static func applyGraphicsSettings(for version: GameVersion) throws {
+        guard !version.isMoP, !version.pointsToMoP else { return }
         let gs = version.settings.graphicsSettings
         let configURL = try configFileURL(for: version)
         var content = (try? String(contentsOf: configURL)) ?? ""
@@ -90,6 +91,7 @@ struct ConfigService {
     }
 
     static func applyMtld3dSettings(for version: GameVersion) throws {
+        guard !version.isMoP, !version.pointsToMoP else { return }
         guard let gameURL = version.gameDirectoryURL else { return }
         let configURL = gameURL.appendingPathComponent("mtld3d.conf", isDirectory: false)
         guard FileManager.default.fileExists(atPath: configURL.path) else { return }
