@@ -9,8 +9,11 @@
 This branch adds Whitemane Rebuffed MoP 5.4.8, the Rosetta x87 recovery
 fix and the optional Whitemane Wrath SkinLevels fix. See the
 [compatibility notes](docs/compatibility-fixes.md) for sources and limitations.
-It also removes the original app’s [telemetry](#privacy-and-network-use) and can
-make [launcher apps](#launcher-apps) that start a game directly.
+It can also make [launcher apps](#launcher-apps) that start a game directly.
+
+**No telemetry.** The original app’s usage reporting is removed, and the launcher
+does not report anything about you, your Mac or your games. See
+[what uses the network](#privacy-and-network-use).
 
 ## Download
 
