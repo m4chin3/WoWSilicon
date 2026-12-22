@@ -130,7 +130,7 @@ final class TroubleshootingViewModel: ObservableObject, Identifiable {
     func resetApplicationSupport() {
         perform(action: "Resetting WoWSilicon…") {
             try TroubleshootingService.resetApplicationSupport()
-            return "WoWSilicon configuration removed. Please restart the app."
+            return "WoWSilicon configuration removed. Backups were kept. Please restart the app."
         }
     }
 

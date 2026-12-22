@@ -304,13 +304,22 @@ enum TroubleshootingService {
         try FileManager.default.removeItem(at: tweaked)
     }
 
-    static func resetApplicationSupport() throws {
-        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    // Backups hold the original app's settings from before the first launch.
+    static func resetApplicationSupport(base: URL? = nil) throws {
+        let fm = FileManager.default
+        let support = try (base ?? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
             .appendingPathComponent(MigrationService.currentDirectoryName, isDirectory: true)
-        guard FileManager.default.fileExists(atPath: support.path) else {
+        guard fm.fileExists(atPath: support.path) else {
             throw TroubleshootingServiceError.nothingToDelete
         }
-        try FileManager.default.removeItem(at: support)
+        let items = try fm.contentsOfDirectory(at: support, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent != "Backups" }
+        guard !items.isEmpty else {
+            throw TroubleshootingServiceError.nothingToDelete
+        }
+        for item in items {
+            try fm.removeItem(at: item)
+        }
     }
 
     static func generateDebugLog(

@@ -2,6 +2,23 @@ import XCTest
 @testable import WoWSiliconSwift
 
 final class TroubleshootingServiceTests: XCTestCase {
+    func testResetKeepsBackups() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        XCTAssertThrowsError(try TroubleshootingService.resetApplicationSupport(base: root))
+        let support = root.appendingPathComponent("WoWSilicon")
+        let saved = support.appendingPathComponent("Backups/original-settings/versions.json")
+        for file in [saved, support.appendingPathComponent("versions.json"), support.appendingPathComponent("Shortcuts/one.json")] {
+            try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: file)
+        }
+        try TroubleshootingService.resetApplicationSupport(base: root)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: support.path), ["Backups"])
+        XCTAssertTrue(fm.fileExists(atPath: saved.path))
+        XCTAssertThrowsError(try TroubleshootingService.resetApplicationSupport(base: root))
+    }
+
     func testPermissionChecksVerifyGameDirectoryWithoutLeavingProbeFile() throws {
         let gameDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("WoWSiliconPermissionTests-\(UUID().uuidString)", isDirectory: true)
