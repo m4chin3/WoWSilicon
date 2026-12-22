@@ -258,6 +258,7 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
 // MARK: - Version settings
 
 struct VersionSettings: Codable, Equatable, Sendable {
+    var mopOptions = MoPOptions()
     var enableVanillaTweaks: Bool
     var remapOptionAsAlt: Bool
     var autoDeleteWdb: Bool
@@ -318,6 +319,7 @@ struct VersionSettings: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
+        case mopOptions
         case enableVanillaTweaks, remapOptionAsAlt, autoDeleteWdb, enableMetalHud
         case showTerminalNormally, environmentVariables
         case vanillaTweaksParameters, cursorSizeMultiplier
@@ -334,6 +336,7 @@ struct VersionSettings: Codable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        mopOptions = try container.decodeIfPresent(MoPOptions.self, forKey: .mopOptions) ?? MoPOptions()
         enableVanillaTweaks = try container.decodeIfPresent(Bool.self, forKey: .enableVanillaTweaks) ?? false
         remapOptionAsAlt = try container.decodeIfPresent(Bool.self, forKey: .remapOptionAsAlt) ?? false
         autoDeleteWdb = try container.decodeIfPresent(Bool.self, forKey: .autoDeleteWdb) ?? true
@@ -382,6 +385,7 @@ struct VersionSettings: Codable, Equatable, Sendable {
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        if mopOptions != MoPOptions() { try container.encode(mopOptions, forKey: .mopOptions) }
         try container.encode(enableVanillaTweaks, forKey: .enableVanillaTweaks)
         try container.encode(remapOptionAsAlt, forKey: .remapOptionAsAlt)
         try container.encode(autoDeleteWdb, forKey: .autoDeleteWdb)
@@ -444,7 +448,7 @@ struct GameVersion: Codable, Identifiable, Equatable, Sendable {
         return FileManager.default.fileExists(atPath: folder.appendingPathComponent(MoPEnvironment.client).path)
     }
     var supportsAddons: Bool { isWorldOfWarcraft }
-    var supportsRealmlist: Bool { isWorldOfWarcraft && !isMoP }
+    var supportsRealmlist: Bool { isWorldOfWarcraft }
     var supportsCustomGraphicsSettings: Bool { isWorldOfWarcraft && !isMoP }
 
     var libSiliconPatchSubdirectory: String? {

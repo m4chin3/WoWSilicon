@@ -46,6 +46,54 @@ enum SiliconPatchSelection {
         return [loader] + [patch].compactMap { $0 } + rest
     }
 
+    static func isRebuffedWrath(_ version: GameVersion) -> Bool {
+        guard version.isWorldOfWarcraft, version.wowVersion == "3.3.5a", version.supportsDLLLoading,
+              !version.pointsToMoP, let game = version.gameDirectoryURL else { return false }
+        return FileManager.default.isReadableFile(atPath: game.appendingPathComponent("rebuffed.dll").path)
+    }
+
+    static func compatibilitySelected(_ version: GameVersion) -> Bool {
+        isRebuffedWrath(version) && selected(for: version)?.lowercased() == "mods/" + skinLevels.lowercased()
+    }
+
+    static func setCompatibility(_ enabled: Bool, for version: GameVersion) throws {
+        guard isRebuffedWrath(version), let game = version.gameDirectoryURL,
+              let subdirectory = version.libSiliconPatchSubdirectory else {
+            throw PatchServiceError.gameClientNotDetected
+        }
+        let fm = FileManager.default
+        let list = game.appendingPathComponent("dlls.txt")
+        let dll = game.appendingPathComponent("mods/" + skinLevels)
+        for path in [game.appendingPathComponent("mods"), list, dll] {
+            guard (try? fm.destinationOfSymbolicLink(atPath: path.path)) == nil else {
+                throw SetupError("Cannot change a linked mod folder or file.")
+            }
+        }
+        guard fm.isReadableFile(atPath: game.appendingPathComponent(loader).path),
+              fm.isReadableFile(atPath: list.path) else {
+            throw SetupError("Apply the Wrath game patch first, then enable compatibility.")
+        }
+        let before = try String(contentsOf: list, encoding: .utf8)
+        let lines = before.components(separatedBy: .newlines)
+        if enabled {
+            try stageWrathFixes(for: version, in: game)
+            guard let reference = PatchService.resourceURL(named: (skinLevels as NSString).deletingPathExtension,
+                                                          extension: "dll", subdirectory: subdirectory),
+                  fm.contentsEqual(atPath: reference.path, andPath: dll.path) else {
+                throw SetupError("The installed SkinLevels DLL differs from the bundled version. Review it in Mods before enabling compatibility.")
+            }
+        } else if !compatibilitySelected(version) {
+            return
+        }
+        let output = ordered(lines, selecting: enabled ? "mods/" + skinLevels : nil)
+        let eol = before.contains("\r\n") ? "\r\n" : "\n"
+        let after = output.joined(separator: eol) + eol
+        guard try String(contentsOf: list, encoding: .utf8) == before else {
+            throw SetupError("The mod list changed. Reopen Options and try again.")
+        }
+        if after != before { try after.write(to: list, atomically: true, encoding: .utf8) }
+    }
+
     static func stageWrathFixes(for version: GameVersion, in game: URL) throws {
         guard version.wowVersion == "3.3.5a", !version.pointsToMoP,
               let subdirectory = version.libSiliconPatchSubdirectory else { return }

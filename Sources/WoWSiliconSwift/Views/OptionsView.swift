@@ -7,6 +7,8 @@ struct OptionsView: View {
     @ObservedObject var wineMigration: WineMigrationViewModel
     let onClose: () -> Void
 
+    @State private var rebuffedEnabled = false
+    @State private var compatibilityError: String?
     @State private var selectedTab: OptionsTab = .general
     @State private var realmlistContent: String = ""
     @State private var realmlistURL: URL? = nil
@@ -48,16 +50,14 @@ struct OptionsView: View {
                     switch selectedTab {
                     case .general:
                         if viewModel.currentVersion?.isMoP == true {
-                            Text("Whitemane Rebuffed · 5.4.8 · 64-bit")
-                                .font(.headline)
-                            Text("MoP uses its own Wine bottle at ~/WoWSilicon-MoP and opens borderless. Adjust graphics in the game. Wrath patches and x87 settings are disabled for this profile.")
+                            mopSection(.general)
                         } else {
                             generalSection
                         }
                     case .graphics:
-                        graphicsSection
+                        if isMoP { mopSection(.graphics) } else { graphicsSection }
                     case .audio:
-                        audioSection
+                        if isMoP { mopSection(.audio) } else { audioSection }
                     case .realmlist:
                         realmlistSection
                     case .dependencies:
@@ -75,9 +75,19 @@ struct OptionsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
             viewModel.beginOptionsSession()
-            refreshRealmlist()
+            if isMoP {
+                viewModel.refreshGitStatus()
+                viewModel.refreshRosettaStatus()
+            } else if let version = viewModel.currentVersion {
+                rebuffedEnabled = SiliconPatchSelection.compatibilitySelected(version)
+            }
+            if !isMoP { refreshRealmlist() }
         }
         .onChange(of: selectedTab) { _, tab in
+            if isMoP {
+                if tab == .realmlist { refreshRealmlist() }
+                return
+            }
             guard tab == .audio, !hasLoadedAudioDevices else { return }
             hasLoadedAudioDevices = true
             viewModel.refreshAudioOutputs()
@@ -85,6 +95,12 @@ struct OptionsView: View {
         .onDisappear {
             viewModel.completeOptionsSession()
         }
+    }
+
+    private var isMoP: Bool { viewModel.currentVersion?.isMoP == true }
+
+    private func mopSection(_ page: MoPOptionsView.Page) -> some View {
+        MoPOptionsView(page: page, options: viewModel.mopOptionsBinding(), viewModel: viewModel)
     }
 
     private var generalSection: some View {
@@ -108,6 +124,29 @@ struct OptionsView: View {
                     "Clear WDB cache before launch",
                     binding: viewModel.boolBinding(\.autoDeleteWdb)
                 )
+            }
+            if let version = viewModel.currentVersion, SiliconPatchSelection.isRebuffedWrath(version) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Toggle("Whitemane Rebuffed compatibility", isOn: Binding(
+                        get: { rebuffedEnabled },
+                        set: { enabled in
+                            do {
+                                try viewModel.setRebuffedCompatibility(enabled)
+                                rebuffedEnabled = enabled
+                                compatibilityError = nil
+                            } catch {
+                                compatibilityError = error.localizedDescription
+                            }
+                        }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .disabled(viewModel.isGameOperationInProgress)
+                    Text("Selects SkinLevels instead of other SiliconPatch variants. Turning it off leaves winerosetta enabled. Changes apply to this installation on the next launch.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let compatibilityError {
+                        Text(compatibilityError).font(.caption).foregroundStyle(.red)
+                    }
+                }
             }
             optionAsAltControls
             retinaModeControls
@@ -147,7 +186,6 @@ struct OptionsView: View {
     }
 
     private var availableTabs: [OptionsTab] {
-        if viewModel.currentVersion?.isMoP == true { return [.general] }
         return OptionsTab.allCases.filter { tab in
             tab != .realmlist || viewModel.currentVersion?.supportsRealmlist != false
         }
@@ -161,6 +199,18 @@ struct OptionsView: View {
             return
         }
         guard let gamePath = viewModel.currentVersion?.gamePath else { return }
+        if isMoP {
+            let url = viewModel.currentVersion?.gameDirectoryURL?.appendingPathComponent("realmlist.wtf")
+            realmlistMultipleURLs = []
+            realmlistURL = nil
+            realmlistContent = ""
+            if let url, (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false,
+               let text = try? String(contentsOf: url, encoding: .utf8) {
+                realmlistURL = url
+                realmlistContent = text
+            }
+            return
+        }
         switch RealmlistService.find(gamePath: gamePath) {
         case .none:
             realmlistURL = nil
@@ -219,7 +269,7 @@ struct OptionsView: View {
             Text("Environment Variables")
                 .font(.headline)
 
-            Text("Enter one KEY=VALUE per line.")
+            Text(isMoP ? "One KEY=VALUE per line. WINEDEBUG is supported. Bottle, runtime, window helper and renderer variables are reserved." : "Enter one KEY=VALUE per line.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -285,46 +335,51 @@ struct OptionsView: View {
             Divider()
                 .padding(.vertical, 4)
 
-            dependencyStatusRow(
-                title: "Microsoft Visual C++ Runtime 2022",
-                status: dependencies.visualCppRuntimeStatus,
-                isBusy: dependencies.isVisualCppInstallInProgress
-            )
+            if isMoP {
+                MoPRuntimeStatus(version: viewModel.currentVersion)
+                Divider()
+            } else {
+                dependencyStatusRow(
+                    title: "Microsoft Visual C++ Runtime 2022",
+                    status: dependencies.visualCppRuntimeStatus,
+                    isBusy: dependencies.isVisualCppInstallInProgress
+                )
 
-            Button("Install VC++ Runtime 2022") {
-                viewModel.installVisualCppRuntime()
+                Button("Install VC++ Runtime 2022") {
+                    viewModel.installVisualCppRuntime()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!dependencies.canInstallVisualCppRuntime || dependencies.visualCppRuntimeStatus == .installed)
+
+                Text(dependenciesHelpText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Divider()
+                    .padding(.vertical, 4)
+
+                dependencyStatusRow(
+                    title: "Wine Mono",
+                    status: dependencies.wineMonoStatus,
+                    isBusy: dependencies.isWineMonoInstallInProgress
+                )
+
+                Button("Install Wine Mono") {
+                    viewModel.installWineMono()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!dependencies.canInstallWineMono || dependencies.wineMonoStatus == .installed)
+
+                Text("Provides .NET support for third-party launchers. Wine downloads the compatible package and opens its installer.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Divider()
+                    .padding(.vertical, 4)
+
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(!dependencies.canInstallVisualCppRuntime || dependencies.visualCppRuntimeStatus == .installed)
-
-            Text(dependenciesHelpText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Divider()
-                .padding(.vertical, 4)
-
-            dependencyStatusRow(
-                title: "Wine Mono",
-                status: dependencies.wineMonoStatus,
-                isBusy: dependencies.isWineMonoInstallInProgress
-            )
-
-            Button("Install Wine Mono") {
-                viewModel.installWineMono()
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!dependencies.canInstallWineMono || dependencies.wineMonoStatus == .installed)
-
-            Text("Provides .NET support for third-party launchers. Wine downloads the compatible package and opens its installer.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Divider()
-                .padding(.vertical, 4)
-
             dependencyStatusRow(
                 title: "Git",
                 status: dependencies.gitStatus,

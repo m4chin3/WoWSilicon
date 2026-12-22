@@ -58,12 +58,14 @@ int mainCRTStartup(void) {
     }
     if (!(style & WS_THICKFRAME)) return 3;
     /* Include Wine's decoration sizes, and leave smaller laptop displays alone. */
-    int w = 1920 + win.right - win.left - client.right;
-    int h = 1080 + win.bottom - win.top - client.bottom;
+    int width = option[0] == '3' ? 1280 : option[0] == '2' ? 1600 : 1920;
+    int height = width * 9 / 16;
+    int w = width + win.right - win.left - client.right;
+    int h = height + win.bottom - win.top - client.bottom;
     int dx = m.work.right - m.work.left - w, dy = m.work.bottom - m.work.top - h;
     if (dx < 0 || dy < 0) return 5;
     if (!SetWindowPos(game, 0, m.work.left + dx/2, m.work.top + dy/2, w, h,
                       SWP_NOZORDER | SWP_NOACTIVATE)) return 6;
-    if (!GetClientRect(game, &client) || client.right != 1920 || client.bottom != 1080) return 7;
+    if (!GetClientRect(game, &client) || client.right != width || client.bottom != height) return 7;
     return 0;
 }

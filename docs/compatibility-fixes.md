@@ -24,3 +24,30 @@ Other variants already installed in the game folder remain available.
 [Build instructions and exact changes to the preview DLL](https://github.com/m4chin3/wowsilicon-patches/tree/8d9ba3b6a4a16ecc9efab1566426102c40783946/siliconpatch)
 
 MoP uses a separate 64-bit Wine bottle and skips both fixes.
+
+## Options
+
+On a patched Rebuffed Wrath install, open **Options → General → Whitemane
+Rebuffed compatibility**. The checkbox reads the actual selection from
+`dlls.txt`. Enabling it stages the bundled SkinLevels DLL if missing, puts
+winerosetta first and deselects other SiliconPatch variants. Disabling it
+leaves winerosetta and unrelated mods enabled. Use Mods to select another
+variant. The setting follows the game folder and takes effect on next launch.
+
+PandaSilicon has its own settings on each profile.
+
+- **General** offers borderless or movable windows, WDB cleanup and folder shortcuts.
+- **Graphics** includes frame limits, VSync, filtering, texture resolution,
+  shadows and distance settings. Values use the [5.4.8 graphics options](https://github.com/Gethe/wow-ui-source/blob/5.4.8/FrameXML/GraphicsQualityLevels.lua).
+- **Audio** offers game volumes, spatial stereo, normalization and Wine device
+  selection. Launch MoP once before refreshing the device list.
+- **Realmlist** edits the client's root realmlist.wtf. Whitemane updates may
+  replace this file.
+- **Dependencies** checks the MoP client, helper, Wine, Rosetta and Git.
+- **Environment** applies custom variables to the game. The launcher's bottle,
+  renderer and helper variables stay reserved.
+
+Graphics and volume overrides apply at launch. **In game** stops managing a
+value and retains the most recent value in Config.wtf. The launcher backs up
+changed configs under `~/Library/Logs/Whitemane-MoP`. The 32-bit backend picker,
+x87 controls, game patcher and DLL manager stay limited to compatible clients.

@@ -63,8 +63,7 @@ struct MoPEnvironment {
         try body(log)
     }
 
-    func start(_ executable: String, _ arguments: [String], log: FileHandle,
-               movable: Bool = false) throws -> Process {
+    func environment(settings: VersionSettings? = nil, window: MoPOptions.Window = .borderless) -> [String: String] {
         let excluded = ["WINE", "WOWSILICON_", "ROSETTA_", "X87_", "DYLD_", "DXVK_",
                         "VK_", "MVK_", "MTL_", "MOP_"]
         var env = ProcessInfo.processInfo.environment.filter { entry in
@@ -73,12 +72,30 @@ struct MoPEnvironment {
         env["WINEPREFIX"] = prefix.path
         env["DYLD_FALLBACK_LIBRARY_PATH"] = runtime.appendingPathComponent("lib/external").path
         env["WINEDEBUG"] = "-all,err+all"
-        if movable { env["MOP_MOVABLE"] = "1" }
+        // The audio driver otherwise polls the stable launcher's global files.
+        env["WOWSILICON_SPATIAL_AUDIO_CONTROL"] = prefix.appendingPathComponent("spatial-audio-mode").path
+        env["WOWSILICON_NORMALIZE_AUDIO_CONTROL"] = prefix.appendingPathComponent("normalize-audio").path
+        if let settings {
+            if !settings.audioOutputDeviceID.isEmpty { env["WOWSILICON_FOLLOW_SYSTEM_OUTPUT"] = "0" }
+            if !settings.audioInputDeviceID.isEmpty { env["WOWSILICON_FOLLOW_SYSTEM_INPUT"] = "0" }
+            for (key, value) in BundledWineRuntime.parseEnvironmentVariables(settings.environmentVariables) {
+                guard key == "WINEDEBUG" || !excluded.contains(where: { key.uppercased().hasPrefix($0) }) else { continue }
+                env[key] = value
+            }
+            env["WOWSILICON_SPATIAL_AUDIO_MODE"] = settings.spatializeStereo ? "fixed" : "off"
+            env["WOWSILICON_NORMALIZE_AUDIO"] = settings.normalizeAudio ? "1" : "0"
+        }
+        env["MOP_MOVABLE"] = window.helperValue
+        return env
+    }
+
+    func start(_ executable: String, _ arguments: [String], log: FileHandle,
+               settings: VersionSettings? = nil, window: MoPOptions.Window = .borderless) throws -> Process {
         let task = Process()
         task.executableURL = runtime.appendingPathComponent("bin/\(executable)")
         task.currentDirectoryURL = game
         task.arguments = arguments
-        task.environment = env
+        task.environment = environment(settings: settings, window: window)
         task.standardInput = FileHandle.nullDevice
         task.standardOutput = log
         task.standardError = log
@@ -125,7 +142,7 @@ struct MoPEnvironment {
     }
 
     // Seed an untouched client only. An existing working config stays byte-for-byte intact.
-    func prepareDisplay() throws {
+    func prepareDisplay(options: MoPOptions = MoPOptions()) throws {
         let folder = config.deletingLastPathComponent()
         guard (try? fm.destinationOfSymbolicLink(atPath: folder.path)) == nil,
               (try? fm.destinationOfSymbolicLink(atPath: config.path)) == nil else {
@@ -154,14 +171,20 @@ struct MoPEnvironment {
                          ("worldBaseMip","0"), ("terrainMipLevel","0"), ("componentTextureLevel","0"),
                          ("textureFilteringMode","5")]
         }
+        let overrides = options.overrides
+        let managed = Set((["gxApi","gxWindow","gxMaximize","hwDetect"] + overrides.map { $0.0 }).map { $0.lowercased() })
+        let overridden = Set(overrides.map { $0.0.lowercased() })
+        defaults.removeAll { overridden.contains($0.0.lowercased()) }
         var changed = false
-        for (name, value) in defaults {
+        for (name, value) in defaults + overrides {
             let target = "SET \(name) \"\(value)\""
-            if let i = lines.firstIndex(where: { key($0) == name.lowercased() }) {
-                if ["gxApi","gxWindow","gxMaximize","hwDetect"].contains(name),
-                   lines[i].lowercased() != target.lowercased() {
-                    lines[i] = target
-                    changed = true
+            let matches = lines.indices.filter { key(lines[$0]) == name.lowercased() }
+            if !matches.isEmpty {
+                if managed.contains(name.lowercased()) {
+                    for i in matches where lines[i].lowercased() != target.lowercased() {
+                        lines[i] = target
+                        changed = true
+                    }
                 }
             } else {
                 if lines.last != "" { lines.append("") }
@@ -171,6 +194,7 @@ struct MoPEnvironment {
         }
         guard changed else { return }
         if exists {
+            try privateDirectory(logs)
             let backup = logs.appendingPathComponent("Config-before-setup-\(UUID().uuidString).wtf")
             try data.write(to: backup, options: .withoutOverwriting)
             guard try Data(contentsOf: config) == data else {
@@ -182,16 +206,45 @@ struct MoPEnvironment {
         try Data(lines.joined(separator: eol).utf8).write(to: config, options: .atomic)
     }
 
-    func launch(movable: Bool, progress: @escaping (String, pid_t?) -> Void) throws {
+    private func runAudioHelper(_ arguments: [String]) throws -> String {
+        let helper = resources.appendingPathComponent("Audio/wowsilicon-audio.exe")
+        guard fm.isReadableFile(atPath: helper.path) else { throw AudioOutputServiceError.helperMissing }
+        let result = try ProcessRunner.run(executablePath: runtime.appendingPathComponent("bin/wine").path,
+                                           arguments: [helper.path] + arguments,
+                                           environment: environment(), currentDirectory: game, timeout: 20)
+        guard result.exitCode == 0 else {
+            throw SetupError("Could not access the selected MoP audio device. Try the system default.")
+        }
+        return result.stdout
+    }
+
+    func audioSnapshot() throws -> WineAudioSnapshot {
+        try validate()
+        guard prefix.resolvingSymlinksInPath().path != WineBottleService.currentBottleURL().resolvingSymlinksInPath().path,
+              try prefixReady() else { throw SetupError("Launch MoP once to create its separate Wine bottle.") }
+        return AudioOutputService.parseSnapshot(try runAudioHelper(["snapshot"]))
+    }
+
+    func launch(settings: VersionSettings, progress: @escaping (String, pid_t?) -> Void) throws {
         try validate()
         try withLock { log in
             if try !prefixReady() { progress("Setting up Wine…", nil) }
             try preparePrefix(log: log)
-            try prepareDisplay()
-            let client = try start("wine", [Self.client], log: log)
+            for args in AudioOutputService.savedDeviceArguments(outputID: settings.audioOutputDeviceID,
+                                                                 inputID: settings.audioInputDeviceID) {
+                _ = try runAudioHelper(args)
+            }
+            try prepareDisplay(options: settings.mopOptions)
+            if settings.autoDeleteWdb {
+                guard (try? fm.destinationOfSymbolicLink(atPath: game.appendingPathComponent("Cache").path)) == nil else {
+                    throw SetupError("Cannot clear a linked Cache folder.")
+                }
+                _ = try LaunchService.cleanWDBIfEnabled(true, at: game)
+            }
+            let client = try start("wine", [Self.client], log: log, settings: settings)
             progress("Starting MoP…", client.processIdentifier)
             do {
-                let window = try start("wine", [helper.path], log: log, movable: movable)
+                let window = try start("wine", [helper.path], log: log, window: settings.mopOptions.window)
                 while window.isRunning && client.isRunning { Thread.sleep(forTimeInterval: 0.25) }
                 if window.isRunning { window.terminate() }
                 window.waitUntilExit()

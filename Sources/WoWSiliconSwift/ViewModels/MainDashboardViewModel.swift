@@ -1054,6 +1054,19 @@ final class MainDashboardViewModel: ObservableObject {
         }
     }
 
+    func mopOptionsBinding() -> Binding<MoPOptions> {
+        Binding(get: { self.currentVersion?.settings.mopOptions ?? MoPOptions() }, set: { options in
+            guard self.currentVersion?.isMoP == true else { return }
+            self.updateCurrentVersion { $0.settings.mopOptions = options }
+        })
+    }
+
+    func setRebuffedCompatibility(_ enabled: Bool) throws {
+        guard let version = versionManager.currentVersion else { throw PatchServiceError.gamePathMissing }
+        try SiliconPatchSelection.setCompatibility(enabled, for: version)
+        refreshSnapshot()
+    }
+
     func boolBinding(_ keyPath: WritableKeyPath<VersionSettings, Bool>) -> Binding<Bool> {
         Binding(
             get: {

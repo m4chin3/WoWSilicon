@@ -116,7 +116,7 @@ final class LaunchService: @unchecked Sendable {
             }
             let env = MoPEnvironment(home: FileManager.default.homeDirectoryForCurrentUser, resources: resources, game: game)
             try await Task.detached(priority: .userInitiated) {
-                try env.launch(movable: false) { _, _ in }
+                try env.launch(settings: version.settings) { _, _ in }
             }.value
             return
         }
