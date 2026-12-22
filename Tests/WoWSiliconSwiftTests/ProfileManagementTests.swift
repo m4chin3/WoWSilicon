@@ -57,7 +57,7 @@ final class ProfileManagementTests: XCTestCase {
         old.versions["burningsilicon"]?.launcherExePath = "/Games/Launcher.exe"
         old.versions["pandasilicon"]?.settings.mopOptions.window = .medium
         old.profileOrder = ["gone", "pandasilicon", "vanillasilicon", "wrathsilicon", "wrathsilicon"]
-        let file = root.appendingPathComponent("WoWSilicon-MoP/versions.json")
+        let file = root.appendingPathComponent("WoWSilicon/versions.json")
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoded = try JSONEncoder().encode(old)
         var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])

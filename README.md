@@ -10,6 +10,26 @@ This branch adds Whitemane Rebuffed MoP 5.4.8, the Rosetta x87 recovery
 fix and the optional Whitemane Wrath SkinLevels fix. See the
 [compatibility notes](docs/compatibility-fixes.md) for sources and limitations.
 
+## Download
+
+Get the DMG from [Releases](https://github.com/m4chin3/WoWSilicon/releases).
+It needs an Apple Silicon Mac, macOS 26.2 or later and Rosetta. No game client
+is included.
+
+The app has the same name as the original WoWSilicon. Dragging it to
+Applications replaces the original. Your profiles and settings carry over, and
+the old ones are copied to `~/Library/Application Support/WoWSilicon/Backups`
+on first launch. Do not use both apps side by side, since they share settings.
+This build is based on 3.2.2. The original 3.3.0 preview uses a different Wine
+bottle, so do not install this over it without moving `~/WoWSilicon` aside.
+
+The app is not notarized, so macOS blocks it at first. After copying it to
+Applications, run:
+
+```sh
+xattr -cr /Applications/WoWSilicon.app
+```
+
 ## Build on Apple Silicon
 
 Install WoWSilicon 3.2.2 in Applications for its Wine revision 17, audio helper
@@ -19,7 +39,7 @@ requires macOS 26.2 or later and Rosetta. Run the following in this checkout.
 ```sh
 GIT_CONFIG_GLOBAL=/dev/null swift test
 make bundle
-open .build/WoWSilicon-MoP.app
+open .build/WoWSilicon.app
 ```
 
 Use `WOWSILICON_APP` for a different source app path. For subsequent builds,
@@ -79,15 +99,16 @@ launches. It leaves the window mode and existing game file unchanged.
 Choose **Options → General → Create Shortcut…** to export a macOS shortcut.
 Signing sends the shortcut name, launcher path and a random identifier to Apple.
 The game path and launcher settings, including custom environment variables,
-stay in a local snapshot under `~/Library/Application Support/WoWSilicon-MoP/Shortcuts`.
+stay in a local snapshot under `~/Library/Application Support/WoWSilicon/Shortcuts`.
 A shortcut uses that snapshot even after its profile changes or is removed.
 Recreate it if you move the launcher or game folder, or want new settings.
 The shortcut runs the regular Panda launch checks in a separate windowless
 instance, using the dedicated MoP bottle.
 
-The fork copies missing settings from the stable launcher on first use.
-It stores preferences separately in `~/Library/Application Support/WoWSilicon-MoP`.
-Existing Wrath profiles still share the original game files and Wrath bottle.
+The fork stores its settings in `~/Library/Application Support/WoWSilicon`, the
+same folder as the original app. On first launch it backs up existing settings
+there and moves in any from earlier fork builds (`WoWSilicon-MoP`).
+Existing Wrath profiles use the original game files and Wrath bottle.
 Changes made to the game folders apply to both launchers. Force Quit stops
 the selected bottle, including any other games using that same bottle.
 

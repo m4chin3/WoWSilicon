@@ -81,9 +81,9 @@ final class MainDashboardViewModel: ObservableObject {
 
     init() {
         do {
-            try MigrationService.importStableSettings()
+            try MigrationService.prepareSettings()
         } catch {
-            patchFeedback = PatchFeedback(title: "Profile Import", message: error.localizedDescription, isError: true)
+            patchFeedback = PatchFeedback(title: "Settings Migration", message: error.localizedDescription, isError: true)
         }
 
         let result = versionStore.loadVersionManager()
