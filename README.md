@@ -59,9 +59,6 @@ MoP uses its own
 64-bit bottle at `~/WoWSilicon-MoP`, borderless display and Direct3D 9.
 Keep using Whitemane for client updates. Select the folder again if it moves.
 
-**Play** changes to **Busy** while the selected profile’s game is running. MoP
-can run only once. For other games, click **Busy** to start another copy.
-
 The launcher uses one shared game icon. It reads `Game.ico` from the fork’s
 Application Support folder or extracts a 48 × 48 icon in memory from a local
 WoW client. A controller symbol appears if neither is available. The launcher
