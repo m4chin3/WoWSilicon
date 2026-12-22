@@ -108,7 +108,7 @@ final class LaunchService: @unchecked Sendable {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let mop = home.appendingPathComponent("WoWSilicon-MoP", isDirectory: true)
         guard mop.resolvingSymlinksInPath().path != WineBottleService.currentBottleURL().resolvingSymlinksInPath().path else {
-            throw SetupError("Choose a different Wine bottle for Wrath before launching.")
+            throw SetupError("The shared Wine bottle is set to the MoP bottle. Choose a different one in Options → General.")
         }
         if version.isMoP {
             guard let game = version.gameDirectoryURL, let resources = Bundle.main.resourceURL else {
@@ -761,11 +761,9 @@ final class LaunchService: @unchecked Sendable {
     }
 
     func checkVersionMismatch(for version: GameVersion) -> (base: String, tweaked: String)? {
-        let trimmedGame = version.gamePath.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedGame.isEmpty else { return nil }
-        
-        let gameURL = URL(fileURLWithPath: trimmedGame, isDirectory: true)
-        let wowURL = gameURL.appendingPathComponent("WoW.exe")
+        guard let gameURL = version.gameDirectoryURL else { return nil }
+        // Compare with the executable that vanilla-tweaks starts from.
+        let wowURL = version.gameExecutableURL ?? gameURL.appendingPathComponent("WoW.exe")
         let tweakedURL = gameURL.appendingPathComponent("WoW_tweaked.exe")
         
         guard fileManager.fileExists(atPath: wowURL.path),
@@ -917,15 +915,25 @@ final class LaunchService: @unchecked Sendable {
 
     // MARK: - Force quit
 
-    static func forceQuitWine(isMoP: Bool = false) {
-        guard let server = BundledWineRuntime.wineserverExecutableURL() else { return }
-        let mop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("WoWSilicon-MoP")
-        let shared = WineBottleService.currentBottleURL()
-        guard mop.resolvingSymlinksInPath().path != shared.resolvingSymlinksInPath().path else { return }
-        // A process-name fallback would also terminate other bottles.
-        _ = try? ProcessRunner.run(
-            executablePath: server.path, arguments: ["-k"],
-            environment: BundledWineRuntime.makeEnvironment(winePrefixURL: isMoP ? mop : shared), timeout: 5
-        )
+    /// Stops the selected bottle only. Returns false if any of its processes are left.
+    static func forceQuitWine(isMoP: Bool = false) -> Bool {
+        let bottle = isMoP
+            ? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("WoWSilicon-MoP")
+            : WineBottleService.currentBottleURL()
+        if let server = BundledWineRuntime.wineserverExecutableURL() {
+            _ = try? ProcessRunner.run(
+                executablePath: server.path, arguments: ["-k"],
+                environment: BundledWineRuntime.makeEnvironment(winePrefixURL: bottle), timeout: 5
+            )
+        }
+        // Give processes a moment to exit, then end what is left. Rescan, since
+        // a helper can start another child during shutdown.
+        for pass in 0..<8 {
+            guard let left = WineProcessMonitor.processIDs(inBottle: bottle) else { return false }
+            if left.isEmpty { return true }
+            if pass >= 3 { left.forEach { kill($0, SIGKILL) } }
+            usleep(300_000)
+        }
+        return WineProcessMonitor.processIDs(inBottle: bottle)?.isEmpty == true
     }
 }

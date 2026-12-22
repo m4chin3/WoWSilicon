@@ -2,6 +2,20 @@ import XCTest
 @testable import WoWSiliconSwift
 
 final class WineBottleServiceTests: XCTestCase {
+    func testSelectionRejectsTheMoPBottle() throws {
+        let home = temporaryHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let mop = home.appendingPathComponent("WoWSilicon-MoP", isDirectory: true)
+        try FileManager.default.createDirectory(at: mop.appendingPathComponent("drive_c"), withIntermediateDirectories: true)
+        try Data().write(to: mop.appendingPathComponent("system.reg"))
+        let link = home.appendingPathComponent("linked")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: mop)
+
+        for url in [mop, link] {
+            XCTAssertThrowsError(try WineBottleService.validateSelectedBottleURL(url, homeDirectory: home))
+        }
+    }
+
     func testDefaultAndCustomBottleLocations() {
         let home = URL(fileURLWithPath: "/Users/tester", isDirectory: true)
         XCTAssertEqual(

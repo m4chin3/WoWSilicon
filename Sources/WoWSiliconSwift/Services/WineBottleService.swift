@@ -5,6 +5,7 @@ enum WineBottleServiceError: LocalizedError {
     case directoryNotEmpty(String)
     case destinationAlreadyExists(String)
     case legacyBottleMissing(String)
+    case reservedForMoP
 
     var errorDescription: String? {
         switch self {
@@ -16,6 +17,8 @@ enum WineBottleServiceError: LocalizedError {
             return "The new Wine bottle already exists at \(path)."
         case .legacyBottleMissing(let path):
             return "No Wine bottle was found at \(path)."
+        case .reservedForMoP:
+            return "This folder is the separate MoP bottle. Choose a different one for your other games."
         }
     }
 }
@@ -89,6 +92,11 @@ enum WineBottleService {
             .map { homeDirectory.appendingPathComponent($0, isDirectory: true).standardizedFileURL.path }
         guard !unsafeLocations.contains(selected.path) else {
             throw WineBottleServiceError.unsafeLocation(selected.path)
+        }
+
+        let mop = homeDirectory.appendingPathComponent("WoWSilicon-MoP", isDirectory: true)
+        guard selected.resolvingSymlinksInPath().path.lowercased() != mop.resolvingSymlinksInPath().path.lowercased() else {
+            throw WineBottleServiceError.reservedForMoP
         }
 
         var isDirectory: ObjCBool = false

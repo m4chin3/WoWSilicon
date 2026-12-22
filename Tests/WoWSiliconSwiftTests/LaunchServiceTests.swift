@@ -3,6 +3,26 @@ import Darwin
 @testable import WoWSiliconSwift
 
 final class LaunchServiceTests: XCTestCase {
+    func testVersionMismatchIsFoundWhenGamePathIsTheExecutable() throws {
+        let root = try makeWDBTestDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func client(_ number: String) -> Data {
+            // The client stores its version as text at a fixed offset.
+            Data(count: 0x437c04) + Data(number.utf8) + Data(count: 64)
+        }
+        let wow = root.appendingPathComponent("WoW.exe")
+        try client("1.12.1").write(to: wow)
+        try client("1.12.0").write(to: root.appendingPathComponent("WoW_tweaked.exe"))
+        var version = try XCTUnwrap(VersionManager.defaultVersions.values.first { $0.wowVersion == "1.12.1" })
+        version.gamePath = wow.path
+        version.executableName = "WoW.exe"
+
+        let mismatch = LaunchService.shared.checkVersionMismatch(for: version)
+
+        XCTAssertEqual(mismatch?.base, "1.12.1")
+        XCTAssertEqual(mismatch?.tweaked, "1.12.0")
+    }
+
     func testWineFocusMatcherAcceptsOnlyOneNewBundledRuntimeApplication() {
         let runtimeRoot = URL(fileURLWithPath: "/Applications/WoWSilicon.app/Contents/Resources/Wine")
         let x87Runtime = URL(fileURLWithPath: "/Applications/WoWSilicon.app/Contents/Resources/Patching/rosettax87/rosettax87")

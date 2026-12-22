@@ -12,6 +12,18 @@ final class MoPProfileTests: XCTestCase {
         try FileManager.default.removeItem(at: root)
     }
 
+    func testLaunchKeepsEverySettingWithMixedLineEndings() throws {
+        let env = MoPEnvironment(home: root, resources: root, game: root)
+        try FileManager.default.createDirectory(at: env.config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("SET gxApi \"D3D9\"\r\nSET maxFPS \"60\"\nSET realmName \"X\"\nSET last \"1\"".utf8).write(to: env.config)
+
+        try env.prepareDisplay(options: .pandaDefaults)
+
+        let text = String(decoding: try Data(contentsOf: env.config), as: UTF8.self)
+        XCTAssertTrue(text.hasPrefix("SET gxApi \"D3D9\"\r\nSET maxFPS \"100\"\nSET realmName \"X\"\nSET last \"1\"\r\n"), text)
+        XCTAssertTrue(text.hasSuffix("\"\r\n"))
+    }
+
     func testRelocatedMoPAndWrongProfileAreProtected() throws {
         let folder = root.appendingPathComponent("Games on SSD")
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("Data"), withIntermediateDirectories: true)

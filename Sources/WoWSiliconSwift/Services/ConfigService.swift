@@ -317,13 +317,8 @@ struct ConfigService {
         let trimmed = version.gamePath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let gameURL = version.gameDirectoryURL else { throw ConfigServiceError.gamePathMissing }
 
-        let wtfDir = gameURL.appendingPathComponent("WTF", isDirectory: true)
-        let config = wtfDir.appendingPathComponent("Config.wtf")
-        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: wtfDir.path)) == nil,
-              (try? FileManager.default.destinationOfSymbolicLink(atPath: config.path)) == nil else {
-            throw ConfigServiceError.readFailed("This installation uses a linked WTF folder or Config.wtf.")
-        }
-        return config
+        // Write to the target of a linked WTF folder or file, so the link survives.
+        return gameURL.appendingPathComponent("WTF/Config.wtf").resolvingSymlinksInPath()
     }
 
     private static func updateOrInsertSetting(content: String, key: String, value: String) -> String {

@@ -233,7 +233,7 @@ struct MainDashboardView: View {
             let noun = count == 1 ? "process is" : "processes are"
             Text("\(count) Wine-related \(noun) already running. Close and Launch stops only the selected bottle.")
         }
-        .onChange(of: viewModel.patchFeedback) { _, feedback in
+        .onChange(of: viewModel.patchFeedback, initial: true) { _, feedback in
             guard let feedback else { return }
             patchAlertTitle = feedback.title
             patchAlertMessage = feedback.message

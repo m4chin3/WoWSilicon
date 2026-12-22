@@ -167,7 +167,18 @@ struct MoPEnvironment {
             throw SetupError("Could not read Config.wtf as UTF-8. The file was left untouched.")
         }
         let eol = text.contains("\r\n") || text.isEmpty ? "\r\n" : "\n"
-        var lines = text.components(separatedBy: eol)
+        // Keep each line's own ending, since the file can mix them.
+        var lines: [String] = [], endings: [String] = []
+        var rest = text[...]
+        while let end = rest.firstIndex(where: \.isNewline) {
+            lines.append(String(rest[..<end]))
+            endings.append(String(rest[end]))
+            rest = rest[rest.index(after: end)...]
+        }
+        if !rest.isEmpty {
+            lines.append(String(rest))
+            endings.append("")
+        }
         func key(_ line: String) -> String? {
             let parts = line.split(maxSplits: 2, whereSeparator: { $0.isWhitespace })
             return parts.count == 3 && parts[0].lowercased() == "set" ? parts[1].lowercased() : nil
@@ -197,8 +208,9 @@ struct MoPEnvironment {
                     }
                 }
             } else {
-                if lines.last != "" { lines.append("") }
-                lines.insert(target, at: lines.count - 1)
+                if endings.last == "" { endings[endings.count - 1] = eol }
+                lines.append(target)
+                endings.append(eol)
                 changed = true
             }
         }
@@ -213,7 +225,7 @@ struct MoPEnvironment {
         } else {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         }
-        try Data(lines.joined(separator: eol).utf8).write(to: config, options: .atomic)
+        try Data(zip(lines, endings).map { $0 + $1 }.joined().utf8).write(to: config, options: .atomic)
     }
 
     private func runAudioHelper(_ arguments: [String]) throws -> String {
@@ -238,6 +250,10 @@ struct MoPEnvironment {
     func launch(settings: VersionSettings, progress: @escaping (String, pid_t?) -> Void) throws {
         try validate()
         try withLock { log in
+            // The lock ends with the launcher, but the game can outlive it.
+            guard WineProcessMonitor.processIDs(inBottle: prefix, running: Self.client)?.isEmpty != false else {
+                throw SetupError("Whitemane MoP is already running. Quit the game before starting it again.")
+            }
             if try !prefixReady() { progress("Setting up Wine…", nil) }
             try preparePrefix(log: log)
             for args in AudioOutputService.savedDeviceArguments(outputID: settings.audioOutputDeviceID,

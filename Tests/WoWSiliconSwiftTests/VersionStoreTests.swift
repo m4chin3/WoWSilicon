@@ -12,6 +12,21 @@ final class VersionStoreTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    func testUnreadableProfilesAreBackedUpOnce() throws {
+        let support = try makeTemporaryDirectory()
+        let file = support.appendingPathComponent("WoWSilicon/versions.json")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "{ not json".write(to: file, atomically: true, encoding: .utf8)
+        let store = VersionStore(supportDirectory: support)
+
+        let backup = try XCTUnwrap(store.loadVersionManager().unreadableBackup)
+        XCTAssertEqual(store.loadVersionManager().unreadableBackup?.lastPathComponent, backup.lastPathComponent)
+        try store.save(manager: .makeDefault())
+
+        XCTAssertEqual(try String(contentsOf: backup, encoding: .utf8), "{ not json")
+        XCTAssertNil(store.loadVersionManager().unreadableBackup)
+    }
+
     func testSaveAndLoadRoundTripsOnlySavedProfiles() throws {
         let supportURL = try makeTemporaryDirectory()
         let store = VersionStore(supportDirectory: supportURL)

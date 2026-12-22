@@ -12,6 +12,26 @@ final class ConfigServiceTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    func testGraphicsSettingsFollowLinkedWTFFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let game = root.appendingPathComponent("game"), shared = root.appendingPathComponent("shared")
+        for folder in [game, shared] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try "SET realmName \"X\"\r\n".write(to: shared.appendingPathComponent("Config.wtf"), atomically: true, encoding: .utf8)
+        let link = game.appendingPathComponent("WTF")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: shared)
+        var version = try XCTUnwrap(VersionManager.defaultVersions["wrathsilicon"])
+        version.gamePath = game.path
+        version.settings.graphicsSettings.viewDistance = 500
+
+        try ConfigService.applyGraphicsSettings(for: version)
+
+        let text = try String(contentsOf: shared.appendingPathComponent("Config.wtf"), encoding: .utf8)
+        XCTAssertTrue(text.contains("SET farclip \"500\"") && text.contains("SET realmName \"X\""))
+        XCTAssertEqual(ConfigService.readGraphicsSettings(for: version).viewDistance, 500)
+        XCTAssertNoThrow(try FileManager.default.destinationOfSymbolicLink(atPath: link.path))
+    }
+
     func testApplyGraphicsSettingsWritesVanillaSpecificKeys() throws {
         let gameURL = try makeTemporaryDirectory()
         let settings = GraphicsSettings(

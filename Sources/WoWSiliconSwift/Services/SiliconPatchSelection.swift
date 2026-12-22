@@ -17,18 +17,25 @@ enum SiliconPatchSelection {
         return !name.contains("/") && name.hasPrefix("libsiliconpatch") && name.hasSuffix(".dll")
     }
 
-    // dlls.txt is authoritative for Wrath. An existing list with no patch is a deliberate opt-out.
+    // dlls.txt is authoritative while a Wrath client is patched: a list with no
+    // patch is then a deliberate opt-out. Unpatching removes the loader.
+    static func isManaged(_ version: GameVersion) -> Bool {
+        guard version.wowVersion == "3.3.5a", let game = version.gameDirectoryURL else { return false }
+        return FileManager.default.fileExists(atPath: game.appendingPathComponent("dlls.txt").path)
+            && FileManager.default.fileExists(atPath: game.appendingPathComponent(loader).path)
+    }
+
     static func selected(for version: GameVersion) -> String? {
         guard version.libSiliconPatchSubdirectory != nil else { return nil }
         if version.wowVersion == "3.3.5a", let game = version.gameDirectoryURL {
             let url = game.appendingPathComponent("dlls.txt")
             if FileManager.default.fileExists(atPath: url.path) {
                 guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-                let entries = text.components(separatedBy: .newlines).filter(isPatch)
-                return entries.first.map { line in
+                if let line = text.components(separatedBy: .newlines).first(where: isPatch) {
                     let path = line.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\\", with: "/")
                     return "mods/" + (path as NSString).lastPathComponent
                 }
+                if isManaged(version) { return nil }
             }
         }
         return version.settings.enableLibSiliconPatch ? stock : nil

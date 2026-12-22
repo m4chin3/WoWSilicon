@@ -50,6 +50,8 @@ enum PatchService {
         let modsURL = gameURL.appendingPathComponent("mods", isDirectory: true)
         try FileManager.default.createDirectory(at: modsURL, withIntermediateDirectories: true)
 
+        // Installing the loader marks dlls.txt as managed, so read the choice first.
+        let siliconPatch = SiliconPatchSelection.selected(for: version)
         try copyResource(named: "winerosetta", extension: "dll", subdirectory: "Patching/winerosetta", to: modsURL.appendingPathComponent("winerosetta.dll"))
         try installD3D9DLL(for: version)
         guard let mtld3dConfigurationURL = BundledWineRuntime.mtld3dConfigurationURL() else {
@@ -73,7 +75,7 @@ enum PatchService {
         }
 
         try SiliconPatchSelection.stageWrathFixes(for: version, in: gameURL)
-        if SiliconPatchSelection.usesStock(version), let subdir = version.libSiliconPatchSubdirectory {
+        if siliconPatch?.lowercased() == SiliconPatchSelection.stock.lowercased(), let subdir = version.libSiliconPatchSubdirectory {
             try copyResource(named: "libSiliconPatch", extension: "dll", subdirectory: subdir, to: modsURL.appendingPathComponent("libSiliconPatch.dll"))
         } else if version.wowVersion != "3.3.5a" {
             try removeIfExists(modsURL.appendingPathComponent("libSiliconPatch.dll"))
@@ -88,7 +90,7 @@ enum PatchService {
         try removeIfExists(gameURL.appendingPathComponent("rosettax87", isDirectory: true))
 
         try normalizeRootDllMods(in: gameURL)
-        try updateDllsTxt(in: gameURL, for: version)
+        try updateDllsTxt(in: gameURL, selecting: siliconPatch)
 
         if version.usesRosettaPatching && version.supportsDLLLoading {
             try patchDivxDecoder(gameURL: gameURL, customVariables: version.settings.environmentVariables)
@@ -436,11 +438,10 @@ enum PatchService {
         }
     }
 
-    static func updateDllsTxt(in gameDirectory: URL, for version: GameVersion) throws {
+    static func updateDllsTxt(in gameDirectory: URL, selecting selected: String?) throws {
         let url = gameDirectory.appendingPathComponent("dlls.txt")
         let lines = FileManager.default.fileExists(atPath: url.path)
             ? try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines) : []
-        let selected = SiliconPatchSelection.selected(for: version)
         let output = SiliconPatchSelection.ordered(lines, selecting: selected)
         try (output.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
     }

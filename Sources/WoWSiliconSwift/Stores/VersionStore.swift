@@ -5,6 +5,7 @@ struct VersionStore {
         var manager: VersionManager
         var warnings: [String]
         var decodeFailed: Bool = false
+        var unreadableBackup: URL?
         var requiresLegacyPrefsMigration: Bool = false
     }
 
@@ -33,6 +34,7 @@ struct VersionStore {
         var manager: VersionManager
         var loadedFromNewStore = false
         var decodeFailed = false
+        var unreadableBackup: URL?
         if fileManager.fileExists(atPath: versionsURL.path) {
             do {
                 let data = try Data(contentsOf: versionsURL)
@@ -42,6 +44,7 @@ struct VersionStore {
                 warnings.append("Failed to load versions.json: \(error.localizedDescription)")
                 manager = VersionManager.makeDefault()
                 decodeFailed = true
+                unreadableBackup = backUpUnreadableProfiles(versionsURL)
             }
         } else {
             manager = VersionManager.makeDefault()
@@ -72,8 +75,27 @@ struct VersionStore {
             manager: manager,
             warnings: warnings,
             decodeFailed: decodeFailed,
+            unreadableBackup: unreadableBackup,
             requiresLegacyPrefsMigration: !loadedFromNewStore
         )
+    }
+
+    // Saving a new list replaces the file, so keep a copy. Returns nil if that failed.
+    private func backUpUnreadableProfiles(_ file: URL) -> URL? {
+        let folder = file.deletingLastPathComponent().appendingPathComponent("Backups", isDirectory: true)
+        let prefix = "unreadable-profiles-"
+        let earlier = (try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        if let copy = earlier.first(where: {
+            $0.lastPathComponent.hasPrefix(prefix) && fileManager.contentsEqual(atPath: $0.path, andPath: file.path)
+        }) { return copy }
+        let copy = folder.appendingPathComponent(prefix + UUID().uuidString + ".json")
+        do {
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            try fileManager.copyItem(at: file, to: copy)
+            return copy
+        } catch {
+            return nil
+        }
     }
 
     func save(manager: VersionManager) throws {

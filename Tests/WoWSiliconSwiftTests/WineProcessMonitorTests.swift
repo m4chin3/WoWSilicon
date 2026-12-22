@@ -2,6 +2,21 @@ import XCTest
 @testable import WoWSiliconSwift
 
 final class WineProcessMonitorTests: XCTestCase {
+    func testMatchesOpenFilesToOneBottle() {
+        let output = """
+        p10
+        n/private/tmp/.wine-501/server-100000d-34
+        p11
+        n/Games/WoW.exe
+        n/private/tmp/.wine-501/server-100000d-34/tmpmap-1
+        p12
+        n/private/tmp/.wine-501/server-100000d-345/tmpmap-1
+        p13
+        n/Games/WoW.exe
+        """
+        XCTAssertEqual(WineProcessMonitor.processIDs(inOpenFiles: output, serverFolder: "/.wine-501/server-100000d-34"), [10, 11])
+    }
+
     func testRecognizesBundledWineAndWindowsChildProcesses() {
         let processList = #"""
           101 /Applications/WoWSilicon.app/Contents/Resources/Wine/bin/wine Z:\Games\WoW.exe

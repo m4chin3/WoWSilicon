@@ -80,14 +80,16 @@ enum MigrationService {
         return directory.appendingPathComponent("\(name)-\(UUID().uuidString)")
     }
 
-    static func legacyDirectoryExists() -> Bool {
-        guard let support = applicationSupportURL() else { return false }
-        let legacy = support.appendingPathComponent(legacyDirectoryName, isDirectory: true)
-        return FileManager.default.fileExists(atPath: legacy.path)
+    // Migrating never replaces files, so it only helps before profiles exist here.
+    static func shouldOfferLegacyMigration(support: URL? = nil) -> Bool {
+        guard let support = support ?? applicationSupportURL() else { return false }
+        let fm = FileManager.default
+        return fm.fileExists(atPath: support.appendingPathComponent(legacyDirectoryName).path)
+            && !fm.fileExists(atPath: support.appendingPathComponent(currentDirectoryName + "/versions.json").path)
     }
 
-    static func migrate() throws {
-        guard let support = applicationSupportURL() else {
+    static func migrate(support: URL? = nil) throws {
+        guard let support = support ?? applicationSupportURL() else {
             throw MigrationError.unableToLocateSupportDirectory
         }
         let fm = FileManager.default
@@ -104,7 +106,8 @@ enum MigrationService {
                     try fm.moveItem(at: item, to: dest)
                 }
             }
-            try fm.removeItem(at: legacy)
+            // Keep anything that was not moved.
+            if try fm.contentsOfDirectory(atPath: legacy.path).isEmpty { try fm.removeItem(at: legacy) }
         } else {
             try fm.moveItem(at: legacy, to: current)
         }

@@ -26,18 +26,6 @@ enum WineProcessMonitor {
         currentApplicationProcessIDs()?.count
     }
 
-    static func waitForApplicationProcessExit(timeout: TimeInterval = 3) -> Int? {
-        let deadline = Date().addingTimeInterval(timeout)
-
-        while true {
-            guard let processCount = currentApplicationProcessCount() else { return nil }
-            if processCount == 0 || Date() >= deadline {
-                return processCount
-            }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-    }
-
     static func currentProcessIDs() -> Set<Int32>? {
         processIDs(applicationProcessesOnly: false)
     }
@@ -46,7 +34,43 @@ enum WineProcessMonitor {
         processIDs(applicationProcessesOnly: true)
     }
 
-    private static func processIDs(applicationProcessesOnly: Bool) -> Set<Int32>? {
+    /// Wine processes that belong to one bottle, optionally only those running `executable`.
+    /// Wine overwrites its environment, but every process keeps files open in the
+    /// server folder, which Wine names after the bottle's device and inode.
+    static func processIDs(inBottle bottle: URL, running executable: String? = nil) -> Set<Int32>? {
+        var info = stat()
+        guard stat(bottle.path, &info) == 0 else { return [] }
+        guard let processList = processList() else { return nil }
+        var candidates = processIDs(in: processList, runtimeRoot: BundledWineRuntime.rootURL()?.path)
+        if let executable {
+            candidates = matchingProcessIDs(in: processList) { $0.lowercased().contains(executable.lowercased()) }
+        }
+        candidates.remove(ProcessInfo.processInfo.processIdentifier)
+        guard !candidates.isEmpty else { return [] }
+        // lsof reports an error if any process has exited, so ignore its status.
+        guard let result = try? ProcessRunner.run(
+            executablePath: "/usr/sbin/lsof",
+            arguments: ["-n", "-P", "-Fpn", "-p", candidates.sorted().map(String.init).joined(separator: ",")],
+            timeout: 10
+        ) else { return nil }
+        let device = UInt64(UInt32(bitPattern: info.st_dev))
+        let folder = "/.wine-\(getuid())/server-\(String(device, radix: 16))-\(String(info.st_ino, radix: 16))"
+        return processIDs(inOpenFiles: result.stdout, serverFolder: folder)
+    }
+
+    static func processIDs(inOpenFiles output: String, serverFolder: String) -> Set<Int32> {
+        var result: Set<Int32> = []
+        var current: Int32?
+        for line in output.split(whereSeparator: \.isNewline) {
+            if line.first == "p" { current = Int32(line.dropFirst()) }
+            if line.first == "n", let current, line.hasSuffix(serverFolder) || line.contains(serverFolder + "/") {
+                result.insert(current)
+            }
+        }
+        return result
+    }
+
+    private static func processList() -> String? {
         guard let result = try? ProcessRunner.runWithBoundedOutput(
             executablePath: "/bin/ps",
             arguments: ["-axo", "pid=,command="],
@@ -54,11 +78,15 @@ enum WineProcessMonitor {
         ), result.exitCode == 0 else {
             return nil
         }
+        return result.stdout
+    }
 
+    private static func processIDs(applicationProcessesOnly: Bool) -> Set<Int32>? {
+        guard let processList = processList() else { return nil }
         let runtimeRoot = BundledWineRuntime.rootURL()?.path
         return applicationProcessesOnly
-            ? applicationProcessIDs(in: result.stdout, runtimeRoot: runtimeRoot)
-            : processIDs(in: result.stdout, runtimeRoot: runtimeRoot)
+            ? applicationProcessIDs(in: processList, runtimeRoot: runtimeRoot)
+            : processIDs(in: processList, runtimeRoot: runtimeRoot)
     }
 
     static func processIDs(in processList: String, runtimeRoot: String?) -> Set<Int32> {

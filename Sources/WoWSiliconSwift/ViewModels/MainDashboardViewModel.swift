@@ -67,6 +67,7 @@ final class MainDashboardViewModel: ObservableObject {
     private var optionsSessionInitialVersionID: String?
     private var hasActiveOptionsSession = false
     private var patchStatusRefreshID = 0
+    private var canSaveProfiles = true
     private var optionAsAltStatusRefreshID = 0
     private var retinaModeStatusRefreshID = 0
     static let allowedCursorSizeMultipliers = [1, 2, 4]
@@ -84,6 +85,7 @@ final class MainDashboardViewModel: ObservableObject {
             patchFeedback = PatchFeedback(title: "Settings Migration", message: error.localizedDescription, isError: true)
         }
 
+        shouldShowMigrationPrompt = MigrationService.shouldOfferLegacyMigration()
         let result = versionStore.loadVersionManager()
         versionManager = result.manager
 
@@ -93,6 +95,7 @@ final class MainDashboardViewModel: ObservableObject {
 
         userPrefs = prefsStore.load()
         wineBottlePath = WineBottleService.currentBottleURL(prefs: userPrefs).path
+        handleUnreadableProfiles(result)
         if updateWineBottleMigrationPromptState() {
             persistUserPrefs()
         }
@@ -283,14 +286,23 @@ final class MainDashboardViewModel: ObservableObject {
         let isMoP = (version ?? currentVersion)?.isMoP == true
         isForceQuittingWine = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            LaunchService.forceQuitWine(isMoP: isMoP)
-            let remainingProcessCount = WineProcessMonitor.waitForApplicationProcessExit()
+            let stopped = LaunchService.forceQuitWine(isMoP: isMoP)
+            let remainingProcessCount = WineProcessMonitor.currentApplicationProcessCount()
             DispatchQueue.main.async {
                 self?.isForceQuittingWine = false
                 if let remainingProcessCount {
                     self?.wineProcessCount = remainingProcessCount
                 }
                 self?.refreshSnapshot()
+                guard stopped else {
+                    if version != nil { self?.isGameOperationInProgress = false }
+                    self?.patchFeedback = PatchFeedback(
+                        title: "Force Quit Failed",
+                        message: "Some Wine processes in the selected bottle are still running. Quit them in Activity Monitor or restart your Mac.",
+                        isError: true
+                    )
+                    return
+                }
                 if let version {
                     self?.continueLaunch(version)
                 }
@@ -450,6 +462,8 @@ final class MainDashboardViewModel: ObservableObject {
         if migrate {
             do {
                 try MigrationService.migrate()
+                // Back up the migrated profiles before loading converts them.
+                try MigrationService.prepareSettings()
             } catch {
                 debugPrint("Migration failed: \(error.localizedDescription)")
                 patchFeedback = PatchFeedback(title: "Migration Failed", message: error.localizedDescription, isError: true)
@@ -458,6 +472,7 @@ final class MainDashboardViewModel: ObservableObject {
         // Reload and persist regardless — either migrated data or defaults
         let result = versionStore.loadVersionManager()
         versionManager = result.manager
+        handleUnreadableProfiles(result)
         userPrefs = prefsStore.load()
         wineBottlePath = WineBottleService.currentBottleURL(prefs: userPrefs).path
         migrateLegacyPrefsToCurrentVersion()
@@ -993,11 +1008,14 @@ final class MainDashboardViewModel: ObservableObject {
             return
         }
 
+        guard let gameURL = currentVersion.gameDirectoryURL else {
+            versionMismatchData = nil
+            return
+        }
         isGameOperationInProgress = true
         isApplyingVanillaTweaks = true
         patchFeedback = nil
 
-        let gameURL = URL(fileURLWithPath: currentVersion.gamePath, isDirectory: true)
         let tweakedURL = gameURL.appendingPathComponent("WoW_tweaked.exe")
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -1468,6 +1486,11 @@ final class MainDashboardViewModel: ObservableObject {
         isPatchingOperation = false
         isUnpatchingOperation = true
         let versionSnapshot = version
+        if SiliconPatchSelection.isManaged(version) {
+            // Unpatching clears the list, so remember an opt-out for the next patch.
+            let optedOut = SiliconPatchSelection.selected(for: version) == nil
+            updateCurrentVersion { $0.settings.userDisabledLibSiliconPatch = optedOut }
+        }
 
         Task.detached { [weak self] in
             do {
@@ -1681,7 +1704,17 @@ final class MainDashboardViewModel: ObservableObject {
         return updated
     }
 
+    private func handleUnreadableProfiles(_ result: VersionStore.LoadResult) {
+        canSaveProfiles = !result.decodeFailed || result.unreadableBackup != nil
+        guard result.decodeFailed else { return }
+        let detail = result.unreadableBackup.map {
+            "A copy was saved as \($0.lastPathComponent) in ~/Library/Application Support/WoWSilicon/Backups. Creating a profile starts a new list."
+        } ?? "WoWSilicon could not back up the file, so profile changes will not be saved. Move versions.json out of ~/Library/Application Support/WoWSilicon and reopen the app."
+        patchFeedback = PatchFeedback(title: "Could Not Read Your Profiles", message: detail, isError: true)
+    }
+
     private func persistVersionManager() {
+        guard canSaveProfiles else { return }
         do {
             try versionStore.save(manager: versionManager)
         } catch {
@@ -1755,10 +1788,8 @@ final class MainDashboardViewModel: ObservableObject {
         guard trimmedPrevious != trimmedCurrent else { return }
         guard version.settings.enableVanillaTweaks else { return }
 
-        let trimmedPath = version.gamePath.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedPath.isEmpty else { return }
-
-        let tweakedURL = URL(fileURLWithPath: trimmedPath, isDirectory: true).appendingPathComponent("WoW_tweaked.exe")
+        guard let gameURL = version.gameDirectoryURL else { return }
+        let tweakedURL = gameURL.appendingPathComponent("WoW_tweaked.exe")
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: tweakedURL.path) else { return }
 

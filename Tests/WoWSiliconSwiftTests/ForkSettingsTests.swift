@@ -29,6 +29,22 @@ final class ForkSettingsTests: XCTestCase {
             .filter { $0.lastPathComponent.hasPrefix("original-settings-") }
     }
 
+    func testTurtleSiliconSettingsAreOfferedOnceAndNeverDiscarded() throws {
+        let legacy = root.appendingPathComponent("TurtleSilicon")
+        XCTAssertFalse(MigrationService.shouldOfferLegacyMigration(support: root))
+        try write("turtle profiles", to: legacy.appendingPathComponent("versions.json"))
+        try write("turtle prefs", to: legacy.appendingPathComponent("prefs.json"))
+        try write("current prefs", to: current.appendingPathComponent("prefs.json"))
+        XCTAssertTrue(MigrationService.shouldOfferLegacyMigration(support: root))
+
+        try MigrationService.migrate(support: root)
+
+        XCTAssertEqual(try read(current.appendingPathComponent("versions.json")), "turtle profiles")
+        XCTAssertEqual(try read(current.appendingPathComponent("prefs.json")), "current prefs")
+        XCTAssertEqual(try read(legacy.appendingPathComponent("prefs.json")), "turtle prefs")
+        XCTAssertFalse(MigrationService.shouldOfferLegacyMigration(support: root))
+    }
+
     func testForkSettingsReplaceOriginalAndMergeBackups() throws {
         try write("old profiles", to: current.appendingPathComponent("versions.json"))
         try write("old prefs", to: current.appendingPathComponent("prefs.json"))
