@@ -134,21 +134,28 @@ final class MainDashboardViewModel: ObservableObject {
         newVersion.wantsLauncher = newVersion.usesRosettaPatching && wantsLauncher
         newVersion.launcherExePath = ""
         versionManager.versions[newID] = newVersion
+        versionManager.profileOrder?.append(newID)
         versionManager.setCurrentVersion(id: newID)
         persistVersionManager()
         refreshSnapshot()
     }
 
-    func removeVersion(id: String) {
-        guard !VersionManager.defaultVersions.keys.contains(id) else { return }
-        versionManager.versions.removeValue(forKey: id)
-        if versionManager.currentVersionID == id {
-            versionManager.currentVersionID = VersionManager.defaultCurrentVersionID
-        }
-        persistVersionManager()
+    var profileRows: [ProfileRow] { versionManager.profileRows }
+
+    func saveProfileRows(_ rows: [ProfileRow]) throws {
+        // Apply only presentation changes to the latest settings, even after a long edit.
+        var updated = versionManager
+        try updated.applyProfileRows(rows)
+        try versionStore.save(manager: updated)
+        versionManager = updated
         refreshSnapshot()
     }
 
+    func removeVersion(id: String) {
+        versionManager.removeProfile(id: id)
+        persistVersionManager()
+        refreshSnapshot()
+    }
 
     func installLauncher() {
         guard let version = versionManager.currentVersion else { return }

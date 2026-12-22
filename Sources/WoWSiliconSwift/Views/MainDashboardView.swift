@@ -5,6 +5,7 @@ struct MainDashboardView: View {
     @ObservedObject var viewModel: MainDashboardViewModel
     @ObservedObject var wineMigration: WineMigrationViewModel
     @State private var showOptionsSheet = false
+    @State private var showProfileManager = false
     @State private var showPatchAlert = false
     @State private var patchAlertTitle = "Patching"
     @State private var patchAlertMessage = ""
@@ -29,6 +30,7 @@ struct MainDashboardView: View {
                     onSelectVersion: viewModel.selectVersion,
                     onAddVersion: viewModel.addVersion,
                     onRemoveVersion: viewModel.removeVersion,
+                    onManageProfiles: { showProfileManager = true },
                     wantsLauncher: viewModel.currentVersionWantsLauncher,
                     hasLauncher: viewModel.currentVersionHasLauncher,
                     launcherName: viewModel.currentVersionLauncherName,
@@ -103,6 +105,11 @@ struct MainDashboardView: View {
         }
         .task {
             await viewModel.monitorWineProcesses()
+        }
+        .sheet(isPresented: $showProfileManager) {
+            ManageProfilesView(rows: viewModel.profileRows,
+                               currentID: viewModel.currentVersionID,
+                               onSave: viewModel.saveProfileRows)
         }
         .sheet(isPresented: $showOptionsSheet) {
             OptionsView(
@@ -290,6 +297,7 @@ struct HeaderView: View {
     let onSelectVersion: (String) -> Void
     let onAddVersion: (String, String, Bool) -> Void
     let onRemoveVersion: (String) -> Void
+    let onManageProfiles: () -> Void
     let wantsLauncher: Bool
     let hasLauncher: Bool
     let launcherName: String
@@ -365,13 +373,16 @@ struct HeaderView: View {
                             showVersionPicker = false
                             onSelectVersion(id)
                         },
-                        onDismiss: { showVersionPicker = false },
+                        onManage: {
+                            showVersionPicker = false
+                            onManageProfiles()
+                        },
                         onRemove: { id in
                             showVersionPicker = false
                             onRemoveVersion(id)
                         }
                     )
-                    .frame(minWidth: 260)
+                    .frame(width: 302)
                 }
 
                 Button {
@@ -690,7 +701,9 @@ private struct VersionMenuLabel: View {
         HStack {
             Text(title)
                 .font(.system(size: 24, weight: .semibold))
-                .multilineTextAlignment(.center)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(title)
                 .padding(.horizontal, 48)
             Image(systemName: "chevron.down")
                 .font(.headline)
@@ -820,54 +833,68 @@ private struct VersionPickerPopover: View {
     let versions: [GameVersion]
     let currentVersionID: String
     let onSelect: (String) -> Void
-    let onDismiss: () -> Void
+    let onManage: () -> Void
     let onRemove: (String) -> Void
 
     private let defaultIDs = Set(VersionManager.defaultVersions.keys)
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(versions.enumerated()), id: \.element.id) { index, version in
-                HStack {
-                    Button {
-                        onSelect(version.id)
-                        onDismiss()
-                    } label: {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(versions.enumerated()), id: \.element.id) { index, version in
                         HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(version.displayName)
-                                    .font(.system(size: 16, weight: version.id == currentVersionID ? .semibold : .regular))
+                            Button {
+                                onSelect(version.id)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(version.displayName)
+                                            .lineLimit(1)
+                                            .help(version.displayName)
+                                            .font(.system(size: 16, weight: version.id == currentVersionID ? .semibold : .regular))
 
-                                OptimizationIndicator(level: version.optimizationLevel)
+                                        OptimizationIndicator(level: version.optimizationLevel)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    if version.id == currentVersionID {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(Color.accentColor)
+                                    }
+                                }
+                                .padding(.vertical, 8)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .buttonStyle(.plain)
 
-                            if version.id == currentVersionID {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
+                            if !defaultIDs.contains(version.id) {
+                                Button {
+                                    onRemove(version.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.red)
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.leading, 8)
                             }
                         }
-                        .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.plain)
 
-                    if !defaultIDs.contains(version.id) {
-                        Button {
-                            onRemove(version.id)
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.red)
+                        if index < versions.count - 1 {
+                            Divider()
                         }
-                        .buttonStyle(.plain)
-                        .padding(.leading, 8)
                     }
-                }
-
-                if index < versions.count - 1 {
-                    Divider()
                 }
             }
+            .frame(height: min(360, CGFloat(versions.count) * 66))
+            Divider()
+            Button(action: onManage) {
+                Label("Manage Profiles…", systemImage: "slider.horizontal.3")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 12)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 16)

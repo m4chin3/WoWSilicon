@@ -599,9 +599,22 @@ struct GameVersion: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+struct ProfileRow: Identifiable, Equatable {
+    let id: String
+    var name: String
+    let client: String
+    var hidden: Bool
+
+    var isDefault: Bool { VersionManager.defaultVersions[id] != nil }
+    var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
 struct VersionManager: Codable, Sendable {
     var currentVersionID: String
     var versions: [String: GameVersion]
+    // Optional so pre-existing versions.json files can still be decoded.
+    var profileOrder: [String]?
+    var hiddenDefaultIDs: [String]?
 
     static let defaultCurrentVersionID = "vanillasilicon"
     static let genericD3D9TemplateID = "genericd3d9"
@@ -707,27 +720,69 @@ struct VersionManager: Codable, Sendable {
         versions.removeValue(forKey: "epochsilicon")
         versions.removeValue(forKey: "turtlesilicon")
 
-        if versions[currentVersionID] == nil {
-            currentVersionID = VersionManager.defaultCurrentVersionID
+        normalizeProfileList()
+    }
+
+    // Keep names out of stored ordering. Renaming a profile should never move it.
+    private var orderedIDs: [String] {
+        var seen = Set<String>()
+        let saved = ((profileOrder ?? []) + Self.defaultOrder).filter {
+            versions[$0] != nil && seen.insert($0).inserted
+        }
+        let unsorted = versions.keys.filter { !seen.contains($0) }
+        let remaining = unsorted.sorted { a, b in
+            let comparison = (versions[a]?.displayName ?? "").localizedStandardCompare(versions[b]?.displayName ?? "")
+            return comparison == .orderedSame ? a < b : comparison == .orderedAscending
+        }
+        return saved + remaining
+    }
+
+    private mutating func normalizeProfileList() {
+        let ids = orderedIDs
+        profileOrder = ids
+        var hidden = Set(hiddenDefaultIDs ?? []).intersection(Self.defaultVersions.keys)
+        if !ids.contains(where: { !hidden.contains($0) }), let first = ids.first {
+            hidden.remove(first)
+        }
+        hiddenDefaultIDs = ids.filter { hidden.contains($0) }
+        if versions[currentVersionID] == nil || hidden.contains(currentVersionID) {
+            currentVersionID = ids.first { !hidden.contains($0) } ?? Self.defaultCurrentVersionID
         }
     }
 
     func orderedVersions() -> [GameVersion] {
-        var ordered: [GameVersion] = []
-        var seen = Set<String>()
+        let hidden = Set(hiddenDefaultIDs ?? [])
+        return orderedIDs.filter { !hidden.contains($0) }.compactMap { versions[$0] }
+    }
 
-        for identifier in VersionManager.defaultOrder {
-            if let version = versions[identifier] {
-                ordered.append(version)
-                seen.insert(identifier)
-            }
+    var profileRows: [ProfileRow] {
+        let hidden = Set(hiddenDefaultIDs ?? [])
+        return orderedIDs.compactMap { id in
+            guard let version = versions[id] else { return nil }
+            return ProfileRow(id: id, name: version.displayName,
+                              client: version.isWorldOfWarcraft ? version.wowVersion : "D3D9",
+                              hidden: hidden.contains(id))
         }
+    }
 
-        for (key, value) in versions where !seen.contains(key) {
-            ordered.append(value)
+    mutating func applyProfileRows(_ rows: [ProfileRow]) throws {
+        guard rows.count == versions.count, Set(rows.map(\.id)) == Set(versions.keys) else {
+            throw ProfileListError.stale
         }
+        guard rows.allSatisfy({ !$0.trimmedName.isEmpty }) else { throw ProfileListError.emptyName }
+        guard rows.contains(where: { !$0.hidden }), rows.allSatisfy({ !$0.hidden || $0.isDefault }) else {
+            throw ProfileListError.visibility
+        }
+        for row in rows { versions[row.id]?.displayName = row.trimmedName }
+        profileOrder = rows.map(\.id)
+        hiddenDefaultIDs = rows.filter(\.hidden).map(\.id)
+        normalizeProfileList()
+    }
 
-        return ordered
+    mutating func removeProfile(id: String) {
+        guard Self.defaultVersions[id] == nil else { return }
+        versions.removeValue(forKey: id)
+        normalizeProfileList()
     }
 
     mutating func updateCurrentVersion(_ update: (inout GameVersion) -> Void) {
@@ -737,7 +792,19 @@ struct VersionManager: Codable, Sendable {
     }
 
     mutating func setCurrentVersion(id: String) {
-        guard versions[id] != nil else { return }
+        guard versions[id] != nil, hiddenDefaultIDs?.contains(id) != true else { return }
         currentVersionID = id
+    }
+}
+
+enum ProfileListError: LocalizedError {
+    case stale, emptyName, visibility
+
+    var errorDescription: String? {
+        switch self {
+        case .stale: "The profile list changed. Reopen Manage Profiles and try again."
+        case .emptyName: "Enter a name for each profile."
+        case .visibility: "Only built-in profiles can be hidden. Keep at least one profile visible."
+        }
     }
 }

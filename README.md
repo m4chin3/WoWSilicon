@@ -36,6 +36,12 @@ The default Whitemane folder is detected automatically. MoP uses its own
 64-bit bottle at `~/WoWSilicon-MoP`, borderless display and Direct3D 9.
 Keep using Whitemane for client updates. Select the folder again if it moves.
 
+Click the current profile name and choose **Manage Profiles…** to rename
+profiles, reorder them by dragging or using the arrows, and hide built-in
+entries with the eye button. **Show All** restores hidden entries. Click
+**Save** to keep changes. Hiding a profile preserves the setup and leaves
+its template available under **+**. The last selected profile is remembered.
+
 The fork copies missing settings from the stable launcher on first use.
 It stores preferences separately in `~/Library/Application Support/WoWSilicon-MoP`.
 Existing Wrath profiles still share the original game files and Wrath bottle.
