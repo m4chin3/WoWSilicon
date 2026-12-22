@@ -94,16 +94,19 @@ texture preset. **Restore Defaults** applies the Panda defaults for that tab.
 **Clear Overrides** stops applying the selected tab’s game settings on future
 launches. It leaves the window mode and existing game file unchanged.
 
-### MoP shortcuts
+### Launch shortcuts
 
-Choose **Options → General → Create Shortcut…** to export a macOS shortcut.
-Signing sends the shortcut name, launcher path and a random identifier to Apple.
-The game path and launcher settings, including custom environment variables,
-stay in a local snapshot under `~/Library/Application Support/WoWSilicon/Shortcuts`.
+Choose **Options → General → Create Shortcut…** to export a macOS shortcut for
+the selected profile. Signing sends the shortcut name, launcher path and a
+random identifier to Apple. The game path and launcher settings, including
+custom environment variables, stay in a local snapshot under
+`~/Library/Application Support/WoWSilicon/Shortcuts`.
 A shortcut uses that snapshot even after its profile changes or is removed.
 Recreate it if you move the launcher or game folder, or want new settings.
-The shortcut runs the regular Panda launch checks in a separate windowless
-instance, using the dedicated MoP bottle.
+It launches the game from a separate windowless instance. MoP uses its
+dedicated bottle and other games use the bottle currently set in Options.
+
+### Settings and bottles
 
 The fork stores its settings in `~/Library/Application Support/WoWSilicon`, the
 same folder as the original app. On first launch it backs up existing settings

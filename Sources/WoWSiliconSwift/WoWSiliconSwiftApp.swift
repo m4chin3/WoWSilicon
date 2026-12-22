@@ -7,25 +7,23 @@ import UniformTypeIdentifiers
 enum WoWSiliconEntryPoint {
     @MainActor
     static func main() {
-        let arguments = CommandLine.arguments
-        guard let index = arguments.firstIndex(of: MoPShortcut.argument) else {
+        let shortcut = Result { try LaunchShortcut.id(in: CommandLine.arguments) }
+        if case .success(nil) = shortcut {
             WoWSiliconSwiftApp.main()
             return
         }
-        // A separate, windowless instance runs the usual MoP launch path. It
-        // never opens the dashboard or reads/writes the active profile list.
+        // A separate, windowless instance launches the game. It never opens the
+        // dashboard or reads/writes the active profile list.
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         Task { @MainActor in
             do {
-                guard arguments.indices.contains(index + 1), let id = UUID(uuidString: arguments[index + 1]) else {
-                    throw SetupError("Invalid MoP shortcut. Create the shortcut again in WoWSilicon.")
+                if let id = try shortcut.get() {
+                    try await LaunchService.shared.launchFromShortcut(LaunchShortcut.profile(id: id))
                 }
-                let profile = try MoPShortcut.profile(id: id)
-                try await LaunchService.shared.launch(version: profile)
             } catch {
                 let alert = NSAlert()
-                alert.messageText = "MoP Launch Failed"
+                alert.messageText = "Launch Failed"
                 alert.informativeText = error.localizedDescription
                 app.activate()
                 alert.runModal()

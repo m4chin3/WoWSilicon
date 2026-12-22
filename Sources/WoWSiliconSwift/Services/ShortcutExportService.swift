@@ -22,25 +22,22 @@ enum ShortcutExportError: LocalizedError {
 
 enum ShortcutExportService {
     static func createLaunchShortcut(for version: GameVersion) throws -> URL {
-        let name = "Launch \(version.displayName)"
-        guard version.isMoP else {
-            let script = try LaunchService.shared.shortcutShellScript(for: version)
-            return try createSignedShortcut(name: name, shellScript: script)
-        }
-
         let bundle = Bundle.main
         guard bundle.bundleURL.pathExtension == "app", let resources = bundle.resourceURL,
               let game = version.gameDirectoryURL else {
-            throw SetupError("Open the installed WoWSilicon app and select your MoP game folder first.")
+            throw SetupError("Open the installed WoWSilicon app and select your game folder first.")
         }
-        let environment = MoPEnvironment(home: FileManager.default.homeDirectoryForCurrentUser,
-                                         resources: resources, game: game)
-        try environment.validate()
-        let snapshot = try MoPShortcut(version: version)
+        if version.isMoP {
+            try MoPEnvironment(home: FileManager.default.homeDirectoryForCurrentUser,
+                               resources: resources, game: game).validate()
+        } else {
+            // Report launch problems now instead of when the shortcut runs.
+            _ = try LaunchService.shared.shortcutShellScript(for: version)
+        }
         let id = UUID()
-        let script = MoPShortcut.script(app: bundle.bundleURL, id: id)
-        let signed = try createSignedShortcut(name: name, shellScript: script)
-        try snapshot.save(id: id)
+        let signed = try createSignedShortcut(name: "Launch \(version.displayName)",
+                                              shellScript: LaunchShortcut.script(app: bundle.bundleURL, id: id))
+        try LaunchShortcut(profile: version).save(id: id)
         return signed
     }
 
@@ -137,22 +134,28 @@ enum ShortcutExportService {
 
 // Signing a workflow must not upload game settings or custom environment values.
 // A shortcut can only name a locally exported snapshot, never an arbitrary file.
-struct MoPShortcut: Codable {
-    static let argument = "--mop-shortcut"
-    private let gamePath: String
-    private let settings: VersionSettings
+struct LaunchShortcut: Codable {
+    static let argument = "--launch-shortcut"
+    // Shortcuts made by earlier builds, which only supported MoP.
+    static let mopArgument = "--mop-shortcut"
+    let profile: GameVersion
 
-    init(version: GameVersion) throws {
-        guard version.isMoP, version.gameDirectoryURL != nil else {
-            throw SetupError("Choose a PandaSilicon installation to create a MoP shortcut.")
-        }
-        gamePath = version.gamePath
-        settings = version.settings
+    private struct MoPSnapshot: Decodable {
+        let gamePath: String
+        let settings: VersionSettings
     }
 
     static func script(app: URL, id: UUID) -> String {
         let path = LaunchService.shared.shellQuote(app.path)
         return "/usr/bin/open -n -g \(path) --args \(argument) \(id.uuidString)"
+    }
+
+    static func id(in arguments: [String]) throws -> UUID? {
+        guard let index = arguments.firstIndex(where: { $0 == argument || $0 == mopArgument }) else { return nil }
+        guard arguments.indices.contains(index + 1), let id = UUID(uuidString: arguments[index + 1]) else {
+            throw SetupError("Invalid launch shortcut. Create the shortcut again in WoWSilicon.")
+        }
+        return id
     }
 
     private static func file(id: UUID, support: URL?) throws -> URL {
@@ -175,14 +178,17 @@ struct MoPShortcut: Codable {
 
     static func profile(id: UUID, support: URL? = nil) throws -> GameVersion {
         let url = try file(id: id, support: support)
-        guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-              info.isRegularFile == true, info.isSymbolicLink == false,
-              let snapshot = try? JSONDecoder().decode(Self.self, from: Data(contentsOf: url)),
-              var profile = VersionManager.profileTemplates["pandasilicon"] else {
-            throw SetupError("The local MoP shortcut settings are missing or unreadable. Create the shortcut again.")
+        if let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+           info.isRegularFile == true, info.isSymbolicLink == false,
+           let data = try? Data(contentsOf: url) {
+            if let shortcut = try? JSONDecoder().decode(Self.self, from: data) { return shortcut.profile }
+            if let snapshot = try? JSONDecoder().decode(MoPSnapshot.self, from: data),
+               var profile = VersionManager.profileTemplates["pandasilicon"] {
+                profile.gamePath = snapshot.gamePath
+                profile.settings = snapshot.settings
+                return profile
+            }
         }
-        profile.gamePath = snapshot.gamePath
-        profile.settings = snapshot.settings
-        return profile
+        throw SetupError("The local shortcut settings are missing or unreadable. Create the shortcut again.")
     }
 }

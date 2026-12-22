@@ -616,11 +616,7 @@ struct OptionsView: View {
                 viewModel.createLaunchShortcut()
             }
         } message: {
-            if isMoP {
-                Text("macOS sends the shortcut name, app path and a random lookup ID to Apple for validation. WoWSilicon keeps the game path and settings in a separate local copy.")
-            } else {
-                Text("macOS sends signed shortcut files to Apple for validation. This shortcut contains the local paths needed to launch the selected game configuration.")
-            }
+            Text("macOS sends the shortcut name, app path and a random lookup ID to Apple for validation. WoWSilicon keeps the game path and settings in a separate local copy.")
         }
     }
 

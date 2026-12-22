@@ -287,6 +287,22 @@ final class LaunchService: @unchecked Sendable {
         )
     }
 
+    // The script detaches the game and writes its output to a log, so the game
+    // keeps running after the windowless instance quits.
+    func launchFromShortcut(_ version: GameVersion) async throws {
+        guard !version.isMoP else { return try await launch(version: version) }
+        try await Task.detached(priority: .userInitiated) { [self] in
+            let result = try ProcessRunner.run(
+                executablePath: "/bin/zsh",
+                arguments: ["-f", "-c", shortcutShellScript(for: version)],
+                timeout: 120
+            )
+            guard result.exitCode == 0 else {
+                throw LaunchServiceError.processLaunchFailed(result.combinedOutput.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }.value
+    }
+
     func shortcutShellScript(for version: GameVersion) throws -> String {
         guard !version.isMoP, !version.pointsToMoP else { throw SetupError("Use PandaSilicon to launch MoP.") }
         let configuration = try prepareLaunchArtifacts(
