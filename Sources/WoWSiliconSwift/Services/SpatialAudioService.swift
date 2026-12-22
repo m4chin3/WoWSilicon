@@ -8,7 +8,7 @@ enum SpatialAudioService {
         let supportURL = applicationSupportURL
             ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return supportURL
-            .appendingPathComponent("WoWSilicon", isDirectory: true)
+            .appendingPathComponent(MigrationService.currentDirectoryName, isDirectory: true)
             .appendingPathComponent("spatial-audio-mode", isDirectory: false)
     }
 

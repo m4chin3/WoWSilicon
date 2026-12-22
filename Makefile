@@ -1,19 +1,13 @@
-APP_NAME := WoWSilicon
+APP_NAME := WoWSilicon-MoP
 BINARY_NAME := WoWSilicon
 BUILD_DIR := $(CURDIR)/.build
 VERSION ?= $(shell /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Packaging/Info.plist)
 BUILD_NUMBER ?= $(shell /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Packaging/Info.plist)
 DEBUG_BIN := $(BUILD_DIR)/arm64-apple-macosx/debug/$(BINARY_NAME)
 APP_BUNDLE := $(BUILD_DIR)/$(APP_NAME).app
-SPARKLE_ACCOUNT ?= com.wowsilicon.updates
-SPARKLE_GENERATE_APPCAST := $(BUILD_DIR)/artifacts/sparkle/Sparkle/bin/generate_appcast
-DOWNLOAD_URL_PREFIX ?= https://github.com/WoWSilicon/WoWSilicon/releases/download/v$(VERSION)/
-CODESIGN_IDENTITY ?= -
 ARCHIVE_DIR := $(BUILD_DIR)/release-archives
 DMG_STAGING_DIR := $(BUILD_DIR)/dmg-staging
 DMG_PATH := $(ARCHIVE_DIR)/$(APP_NAME)-$(VERSION).dmg
-APPCAST_DIR := $(BUILD_DIR)/appcast
-APPCAST_PATH := $(APPCAST_DIR)/appcast.xml
 ICON_SRC := Sources/WoWSiliconSwift/Resources/Icons/turtlesilicon_icon.png
 ICONSET := $(BUILD_DIR)/turtle.iconset
 APP_ICON := $(BUILD_DIR)/turtle.icns
@@ -28,7 +22,7 @@ AUDIO_HELPER_DIR := $(BUILD_DIR)/audio-helper
 AUDIO_HELPER := $(AUDIO_HELPER_DIR)/wowsilicon-audio.exe
 AUDIO_HELPER_CC ?= i686-w64-mingw32-gcc
 
-.PHONY: all build debug run bundle dmg appcast clean app_icon audio_helper validate_wine_runtime package_wine_runtime update-mtld3d update-x87sidecar
+.PHONY: all build debug run bundle dmg clean app_icon audio_helper validate_wine_runtime package_wine_runtime update-mtld3d update-x87sidecar
 
 all: bundle
 
@@ -68,45 +62,8 @@ $(AUDIO_HELPER): $(AUDIO_HELPER_SRC)
 	@mkdir -p "$(AUDIO_HELPER_DIR)"
 	@$(AUDIO_HELPER_CC) -std=c11 -Os -s -municode "$<" -o "$@" -lole32 -luuid -ldsound -ldxguid -lwinmm
 
-bundle: build validate_wine_runtime audio_helper
-	@$(MAKE) app_icon
-	@echo "Staging $(APP_NAME).app..."
-
-	@rm -rf "$(APP_BUNDLE)"
-	@mkdir -p "$(APP_BUNDLE)/Contents/MacOS"
-	@mkdir -p "$(APP_BUNDLE)/Contents/Frameworks"
-	@mkdir -p "$(APP_BUNDLE)/Contents/Resources"
-	@cp Packaging/Info.plist "$(APP_BUNDLE)/Contents/Info.plist"
-	@/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(VERSION)" "$(APP_BUNDLE)/Contents/Info.plist"
-	@/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(BUILD_NUMBER)" "$(APP_BUNDLE)/Contents/Info.plist"
-	@release_dir="$$( $(SWIFT_BUILD) -c release --show-bin-path )"; \
-		release_bin="$$release_dir/$(BINARY_NAME)"; \
-		sparkle_framework="$$release_dir/Sparkle.framework"; \
-		resource_bundle="$$release_dir/WoWSilicon-swift_WoWSiliconSwift.bundle"; \
-		test -x "$$release_bin" || { echo "Release binary not found at $$release_bin" >&2; exit 1; }; \
-		test -d "$$sparkle_framework" || { echo "Sparkle framework not found at $$sparkle_framework" >&2; exit 1; }; \
-		cp "$$release_bin" "$(APP_BUNDLE)/Contents/MacOS/$(BINARY_NAME)"; \
-		chmod +x "$(APP_BUNDLE)/Contents/MacOS/$(BINARY_NAME)"; \
-		cp -R "$$sparkle_framework" "$(APP_BUNDLE)/Contents/Frameworks/"; \
-		if [ -d "$$resource_bundle" ]; then \
-		cp -R "$$resource_bundle" "$(APP_BUNDLE)/Contents/Resources/"; \
-	else \
-		echo "warning: resource bundle not found at $$resource_bundle"; \
-		rsync -a Sources/WoWSiliconSwift/Resources/ "$(APP_BUNDLE)/Contents/Resources/"; \
-	fi
-	@mkdir -p "$(APP_BUNDLE)/Contents/Resources/Wine"
-	@cp -R "$(WINE_RUNTIME_DIR)/." "$(APP_BUNDLE)/Contents/Resources/Wine/"
-	@mkdir -p "$(APP_BUNDLE)/Contents/Resources/Audio"
-	@cp "$(AUDIO_HELPER)" "$(APP_BUNDLE)/Contents/Resources/Audio/"
-	@find "$(APP_BUNDLE)/Contents/Resources/Wine" -name '.DS_Store' -delete
-	@tools/build_mop_window.sh "$(APP_BUNDLE)/Contents/Resources"
-	@cp "$(APP_ICON)" "$(APP_BUNDLE)/Contents/Resources/turtle.icns"
-	@xattr -cr "$(APP_BUNDLE)"
-	@if [ -n "$(CODESIGN_IDENTITY)" ]; then \
-		echo "Signing $(APP_BUNDLE) with identity $(CODESIGN_IDENTITY)..."; \
-		codesign --force --deep --sign "$(CODESIGN_IDENTITY)" "$(APP_BUNDLE)"; \
-	fi
-	@echo "Bundle created at $(APP_BUNDLE)"
+bundle:
+	@tools/build-fork.sh "$(APP_BUNDLE)"
 
 dmg: bundle
 	@echo "Creating $(DMG_PATH)..."
@@ -118,37 +75,6 @@ dmg: bundle
 	@rm -f "$(DMG_PATH)"
 	@hdiutil create -volname "$(APP_NAME)" -fs HFS+ -format UDZO -srcfolder "$(DMG_STAGING_DIR)" "$(DMG_PATH)" >/dev/null
 	@echo "DMG created at $(DMG_PATH)"
-
-appcast: dmg
-	@echo "Generating Sparkle appcast..."
-	@test -x "$(SPARKLE_GENERATE_APPCAST)" || (echo "Sparkle generate_appcast not found. Run swift build first." >&2; exit 1)
-	@rm -rf "$(APPCAST_DIR)"
-	@mkdir -p "$(APPCAST_DIR)"
-	@cp "$(DMG_PATH)" "$(APPCAST_DIR)/"
-	@if [ -n "$${RELEASE_NOTES_FILE:-}" ] && [ -f "$${RELEASE_NOTES_FILE}" ]; then \
-		cp "$${RELEASE_NOTES_FILE}" "$(APPCAST_DIR)/$(APP_NAME)-$(VERSION).md"; \
-	else \
-		printf '# WoWSilicon %s\n\nSee the GitHub release for changes.\n' "$(VERSION)" > "$(APPCAST_DIR)/$(APP_NAME)-$(VERSION).md"; \
-	fi
-	@if [ -n "$${EXISTING_APPCAST:-}" ] && [ -f "$${EXISTING_APPCAST}" ]; then \
-		cp "$${EXISTING_APPCAST}" "$(APPCAST_PATH)"; \
-	fi
-	@if [ -n "$${SPARKLE_PRIVATE_KEY:-}" ]; then \
-		printf '%s' "$${SPARKLE_PRIVATE_KEY}" | "$(SPARKLE_GENERATE_APPCAST)" \
-			--ed-key-file - \
-			--embed-release-notes \
-			--download-url-prefix "$(DOWNLOAD_URL_PREFIX)" \
-			--link "https://wowsilicon.github.io/" \
-			"$(APPCAST_DIR)"; \
-	else \
-		"$(SPARKLE_GENERATE_APPCAST)" \
-			--account "$(SPARKLE_ACCOUNT)" \
-			--embed-release-notes \
-			--download-url-prefix "$(DOWNLOAD_URL_PREFIX)" \
-			--link "https://wowsilicon.github.io/" \
-			"$(APPCAST_DIR)"; \
-	fi
-	@echo "Appcast generated at $(APPCAST_PATH)"
 
 clean:
 	@echo "Cleaning build artifacts..."

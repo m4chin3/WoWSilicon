@@ -306,7 +306,7 @@ enum TroubleshootingService {
 
     static func resetApplicationSupport() throws {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("WoWSilicon", isDirectory: true)
+            .appendingPathComponent(MigrationService.currentDirectoryName, isDirectory: true)
         guard FileManager.default.fileExists(atPath: support.path) else {
             throw TroubleshootingServiceError.nothingToDelete
         }

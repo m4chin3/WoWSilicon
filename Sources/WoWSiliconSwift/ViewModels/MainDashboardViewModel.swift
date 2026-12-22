@@ -80,8 +80,10 @@ final class MainDashboardViewModel: ObservableObject {
     static let preview = MainDashboardViewModel()
 
     init() {
-        if MigrationService.legacyDirectoryExists() {
-            shouldShowMigrationPrompt = true
+        do {
+            try MigrationService.importStableSettings()
+        } catch {
+            patchFeedback = PatchFeedback(title: "Profile Import", message: error.localizedDescription, isError: true)
         }
 
         let result = versionStore.loadVersionManager()
@@ -92,6 +94,8 @@ final class MainDashboardViewModel: ObservableObject {
         }
 
         userPrefs = prefsStore.load()
+        userPrefs.telemetryEnabled = false
+        userPrefs.telemetryConsentAsked = true
         let telemetryPrefsChanged = normalizeTelemetryPrefs()
         wineBottlePath = WineBottleService.currentBottleURL(prefs: userPrefs).path
         let wineBottlePrefsChanged = updateWineBottleMigrationPromptState()

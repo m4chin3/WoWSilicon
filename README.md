@@ -4,107 +4,43 @@
 
 <h1 align="center">WoWSilicon</h1>
 
-<p align="center">
-  <a href="https://github.com/WoWSilicon/WoWSilicon/actions/workflows/release.yml">
-    <img src="https://github.com/WoWSilicon/WoWSilicon/actions/workflows/release.yml/badge.svg" alt="Release workflow status">
-  </a>
-  <a href="https://github.com/WoWSilicon/WoWSilicon/stargazers">
-    <img src="https://img.shields.io/github/stars/WoWSilicon/WoWSilicon?style=flat&label=stars" alt="GitHub stars">
-  </a>
-  <a href="https://github.com/WoWSilicon/WoWSilicon/releases">
-    <img src="https://img.shields.io/github/downloads/WoWSilicon/WoWSilicon/total?style=flat&label=downloads" alt="GitHub release downloads">
-  </a>
-  <a href="https://github.com/WoWSilicon/WoWSilicon/releases">
-    <img src="https://img.shields.io/github/v/release/WoWSilicon/WoWSilicon?style=flat&label=latest" alt="Latest release">
-  </a>
-  <a href="https://discord.gg/pwZD5zBwfD">
-    <img src="https://img.shields.io/badge/discord-join-5865F2?style=flat&logo=discord&logoColor=white" alt="Join the Discord">
-  </a>
-</p>
+## PandaSilicon fork
 
-WoWSilicon is a macOS launcher for older World of Warcraft clients on Apple Silicon Macs.
+This branch adds Whitemane Rebuffed MoP 5.4.8, the Rosetta x87 recovery
+fix and the optional Whitemane Wrath SkinLevels fix. See the
+[compatibility notes](docs/compatibility-fixes.md) for sources and limitations.
 
-It bundles a customized Wine runtime alongside RosettaX87, DX9 translation, and game patching so clients from the 2006-2010 era can run efficiently on modern macOS hardware.
+## Build on Apple Silicon
 
-<p align="center">
-  <img src="docs/assets/launcher-preview.png" alt="WoWSilicon launcher preview" width="760">
-</p>
-
-## Supported Clients
-
-- Vanilla 1.12.1
-- The Burning Crusade 2.4.3
-- Wrath of the Lich King 3.3.5a
-- Custom profiles based on the supported client families
-- Other 32-bit Direct3D 9 games through Non-WoW profiles
-
-## Features
-
-- Version profiles for separate client folders
-- Bundled Wine runtime for game, launcher, installer, and registry operations
-- Game-folder patching for required runtime files
-- libSiliconPatch mod (reducing x87-heavy runtime paths)
-- Addon manager with Git URL installs, updates, bulk import, and bulk export
-- Mod manager for DLL-style mods
-- Realmlist editor
-- Graphics options, Retina mode, cursor scaling, Option-as-Alt, environment variables, and Metal HUD support
-- Built-in update checks through the macOS app menu and Options window
-
-## Requirements
-
-- Apple Silicon Mac
-- macOS 14 or newer
-- A legally acquired local World of Warcraft client folder
-- Permission to modify the selected game folder
-
-## Installation
-
-Download the latest release from:
-
-https://wowsilicon.github.io/
-
-Move `WoWSilicon.app` to `/Applications`.
-
-If macOS blocks the app because the build is unsigned, remove the quarantine attribute after moving it:
+Install WoWSilicon 3.2.2 in Applications for its Wine revision 17, audio helper
+and icon. Install Xcode and Rust for Apple Silicon. The bundled Wine loader
+requires macOS 26.2 or later and Rosetta. Run the following in this checkout.
 
 ```sh
-xattr -dr com.apple.quarantine /Applications/WoWSilicon.app
-```
-
-Then open WoWSilicon, select the game folder, apply the required game patch, and launch the selected client profile.
-
-## Development
-
-Build and test:
-
-```sh
-swift build
-swift test
-```
-
-Build the app bundle:
-
-```sh
+GIT_CONFIG_GLOBAL=/dev/null swift test
 make bundle
+open .build/WoWSilicon-MoP.app
 ```
 
-Build a DMG:
+Use `WOWSILICON_APP` for a different source app path. For subsequent builds,
+move the previous app aside or run `tools/build-fork.sh /path/to/new.app`.
+The result is ad-hoc signed for local use. Automatic updates are disabled.
+The upstream release workflow is separate and requires its own signing setup.
 
-```sh
-make dmg
-```
+## Play
 
-Run the bundled app:
+Install the client separately. Select **PandaSilicon (5.4.8)** or use **+**
+to create a named profile based on it. Choose the folder containing
+`Wow-64-rebuffed.exe`, `rebuffed.dll` and `Data/rebuffed.mpq` and press Play.
+The default Whitemane folder is detected automatically. MoP uses its own
+64-bit bottle at `~/WoWSilicon-MoP`, borderless display and Direct3D 9.
+Keep using Whitemane for client updates. Select the folder again if it moves.
 
-```sh
-make run
-```
-
-## Releases
-
-Release automation is handled through GitHub Actions. A version tag such as `v2.6.0` builds the DMG, creates or updates the GitHub Release, generates the signed update feed, and publishes `appcast.xml` to the Pages repository.
-
-See [docs/releasing.md](docs/releasing.md) for the release flow and required repository secrets.
+The fork copies missing settings from the stable launcher on first use.
+It stores preferences separately in `~/Library/Application Support/WoWSilicon-MoP`.
+Existing Wrath profiles still share the original game files and Wrath bottle.
+Changes made to the game folders apply to both launchers. Force Quit stops
+the selected bottle, including any other games using that same bottle.
 
 ## Credits
 

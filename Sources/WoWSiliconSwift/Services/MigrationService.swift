@@ -2,7 +2,25 @@ import Foundation
 
 enum MigrationService {
     static let legacyDirectoryName = "TurtleSilicon"
-    static let currentDirectoryName = "WoWSilicon"
+    static let currentDirectoryName = "WoWSilicon-MoP"
+
+    // Copy preferences once. Never move, merge into, or rewrite the stable app's data.
+    static func importStableSettings(support: URL? = nil) throws {
+        guard let base = support ?? applicationSupportURL() else {
+            throw MigrationError.unableToLocateSupportDirectory
+        }
+        let fm = FileManager.default
+        let source = base.appendingPathComponent("WoWSilicon")
+        let dest = base.appendingPathComponent(currentDirectoryName)
+        for name in ["versions.json", "prefs.json"] {
+            let input = source.appendingPathComponent(name)
+            let output = dest.appendingPathComponent(name)
+            guard fm.fileExists(atPath: input.path), !fm.fileExists(atPath: output.path) else { continue }
+            let bytes = try Data(contentsOf: input)
+            try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+            try bytes.write(to: output, options: .withoutOverwriting)
+        }
+    }
 
     static func legacyDirectoryExists() -> Bool {
         guard let support = applicationSupportURL() else { return false }

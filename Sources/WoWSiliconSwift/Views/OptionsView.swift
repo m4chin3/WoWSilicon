@@ -120,9 +120,8 @@ struct OptionsView: View {
             launchShortcutControls
             Divider()
                 .padding(.vertical, 4)
-            telemetryControls
-            Button("Check for Updates...") {
-                UpdaterService.shared.checkForUpdates()
+            Button("About This Build") {
+                LocalBuild.showInfo()
             }
             .buttonStyle(.bordered)
         }

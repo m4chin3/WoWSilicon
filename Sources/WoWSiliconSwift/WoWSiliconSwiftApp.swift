@@ -20,7 +20,6 @@ struct WoWSiliconSwiftApp: App {
                 .registerEnvironmentValues(viewModel)
                 .onAppear {
                     appDelegate.firstWindowDidAppear()
-                    viewModel.startWineProfileMigrationIfNeeded()
                     configureApplication()
                 }
         }
@@ -29,8 +28,8 @@ struct WoWSiliconSwiftApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(after: .appInfo) {
-                Button("Check for Updates...") {
-                    UpdaterService.shared.checkForUpdates()
+                Button("About This Build") {
+                    LocalBuild.showInfo()
                 }
             }
         }
@@ -40,7 +39,6 @@ struct WoWSiliconSwiftApp: App {
         if let image = turtleIconImage() {
             NSApplication.shared.applicationIconImage = image
         }
-        _ = UpdaterService.shared
     }
 }
 
