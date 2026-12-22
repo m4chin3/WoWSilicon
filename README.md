@@ -45,7 +45,6 @@ open .build/WoWSilicon.app
 Use `WOWSILICON_APP` for a different source app path. For subsequent builds,
 move the previous app aside or run `tools/build-fork.sh /path/to/new.app`.
 The result is ad-hoc signed for local use. Automatic updates are disabled.
-The upstream release workflow is separate and requires its own signing setup.
 
 ## Play
 
@@ -114,6 +113,22 @@ there and moves in any from earlier fork builds (`WoWSilicon-MoP`).
 Existing Wrath profiles use the original game files and Wrath bottle.
 Changes made to the game folders apply to both launchers. Force Quit stops
 the selected bottle, including any other games using that same bottle.
+
+## Privacy and network use
+
+This fork has no telemetry, crash reporting or automatic update checks, and it
+never uploads logs. The launcher connects to the internet only when you:
+
+- install, update or check addons, which contacts each addon’s Git host
+- install the Visual C++ runtime (Microsoft) or Wine Mono (downloaded by Wine)
+- install Rosetta or Git, which opens Apple’s installers
+- create a launch shortcut, which macOS signs through Apple
+
+Games, their own launchers and other programs you run in Wine make their own connections.
+
+The debug log in **Troubleshooting** is only copied to the clipboard. It hides
+account names in `Config.wtf` and environment variable values, but still lists
+folder paths, file names and realm settings. Check it before you share it.
 
 ## Credits
 
