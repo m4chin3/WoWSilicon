@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 enum WineProcessMonitor {
@@ -26,6 +27,44 @@ enum WineProcessMonitor {
         currentApplicationProcessIDs()?.count
     }
 
+    /// The command of every running Windows program, without Wine's own helpers.
+    static func currentApplicationCommands() -> [String]? {
+        guard let processList = processList() else { return nil }
+        let root = BundledWineRuntime.rootURL()?.path
+        return Array(applicationProcesses(in: processList, runtimeRoot: root) { isRunningBundledWine($0, root: root) }.values)
+    }
+
+    /// Whether one of these commands is the profile's own game. Wine lists games
+    /// by their Windows path (Z:\Games\WoW.exe) or their Mac path.
+    static func isGameRunning(_ version: GameVersion, in commands: [String], bottle: URL) -> Bool {
+        guard let game = version.gameDirectoryURL else { return false }
+        var names = ["wow.exe", "wow_tweaked.exe", "ascension.exe"]
+        if version.isMoP { names = [MoPEnvironment.client.lowercased()] }
+        if let name = version.gameExecutableURL?.lastPathComponent.lowercased() { names.append(name) }
+        var folders = [game.path, game.resolvingSymlinksInPath().path]
+        // Inside the bottle, Wine can use the C: drive instead.
+        for drive in [bottle, bottle.resolvingSymlinksInPath()].map({ $0.path + "/drive_c/" }) {
+            folders += folders.filter { $0.hasPrefix(drive) }.map { "C:/" + $0.dropFirst(drive.count) }
+        }
+        let paths = folders.flatMap { folder in names.map { folder.lowercased() + "/" + $0 } }
+        return commands.contains { command in
+            let command = command.replacingOccurrences(of: "\\", with: "/").lowercased()
+            return paths.contains { command.contains($0) }
+        }
+    }
+
+    // A 64-bit game is listed by its Mac path only, like any document would be,
+    // so check which program is really running it.
+    private static func isRunningBundledWine(_ processID: Int32, root: String?) -> Bool {
+        guard let root, !root.isEmpty else { return false }
+        var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let length = Int(proc_pidpath(processID, &buffer, UInt32(buffer.count)))
+        guard length > 0 else { return false }
+        let path = String(decoding: buffer.prefix(length), as: UTF8.self).lowercased()
+        return [root, URL(fileURLWithPath: root).resolvingSymlinksInPath().path]
+            .contains { path.hasPrefix($0.lowercased() + "/") }
+    }
+
     static func currentProcessIDs() -> Set<Int32>? {
         processIDs(applicationProcessesOnly: false)
     }
@@ -41,7 +80,8 @@ enum WineProcessMonitor {
         var info = stat()
         guard stat(bottle.path, &info) == 0 else { return [] }
         guard let processList = processList() else { return nil }
-        var candidates = processIDs(in: processList, runtimeRoot: BundledWineRuntime.rootURL()?.path)
+        let root = BundledWineRuntime.rootURL()?.path
+        var candidates = processIDs(in: processList, runtimeRoot: root) { isRunningBundledWine($0, root: root) }
         if let executable {
             candidates = matchingProcessIDs(in: processList) { $0.lowercased().contains(executable.lowercased()) }
         }
@@ -83,39 +123,52 @@ enum WineProcessMonitor {
 
     private static func processIDs(applicationProcessesOnly: Bool) -> Set<Int32>? {
         guard let processList = processList() else { return nil }
-        let runtimeRoot = BundledWineRuntime.rootURL()?.path
+        let root = BundledWineRuntime.rootURL()?.path
+        let runsWine: (Int32) -> Bool = { isRunningBundledWine($0, root: root) }
         return applicationProcessesOnly
-            ? applicationProcessIDs(in: processList, runtimeRoot: runtimeRoot)
-            : processIDs(in: processList, runtimeRoot: runtimeRoot)
+            ? applicationProcessIDs(in: processList, runtimeRoot: root, runsWine: runsWine)
+            : processIDs(in: processList, runtimeRoot: root, runsWine: runsWine)
     }
 
-    static func processIDs(in processList: String, runtimeRoot: String?) -> Set<Int32> {
-        matchingProcessIDs(in: processList) { command in
-            isWineProcess(command, runtimeRoot: normalizedRuntimeRoot(runtimeRoot))
-        }
-    }
-
-    static func applicationProcessIDs(in processList: String, runtimeRoot: String?) -> Set<Int32> {
-        matchingProcessIDs(in: processList) { command in
-            isWineProcess(command, runtimeRoot: normalizedRuntimeRoot(runtimeRoot))
-                && isWineApplicationProcess(command)
-        }
-    }
-
-    private static func matchingProcessIDs(
-        in processList: String,
-        where matches: (String) -> Bool
+    static func processIDs(
+        in processList: String, runtimeRoot: String?, runsWine: (Int32) -> Bool = { _ in false }
     ) -> Set<Int32> {
-        return Set(processList.split(whereSeparator: \Character.isNewline).compactMap { line in
-            let fields = line.split(maxSplits: 1, whereSeparator: \Character.isWhitespace)
-            guard fields.count == 2,
-                  let processID = Int32(fields[0]) else {
-                return nil
-            }
+        let root = normalizedRuntimeRoot(runtimeRoot)
+        return Set(processes(in: processList) { processID, command in
+            isWineProcess(command, runtimeRoot: root)
+                || (command.lowercased().contains(".exe") && runsWine(processID))
+        }.keys)
+    }
 
+    static func applicationProcessIDs(
+        in processList: String, runtimeRoot: String?, runsWine: (Int32) -> Bool = { _ in false }
+    ) -> Set<Int32> {
+        Set(applicationProcesses(in: processList, runtimeRoot: runtimeRoot, runsWine: runsWine).keys)
+    }
+
+    private static func applicationProcesses(
+        in processList: String, runtimeRoot: String?, runsWine: (Int32) -> Bool
+    ) -> [Int32: String] {
+        let root = normalizedRuntimeRoot(runtimeRoot)
+        return processes(in: processList) { processID, command in
+            isWineApplicationProcess(command)
+                && (isWineProcess(command, runtimeRoot: root) || runsWine(processID))
+        }
+    }
+
+    private static func matchingProcessIDs(in processList: String, where matches: (String) -> Bool) -> Set<Int32> {
+        Set(processes(in: processList) { matches($1) }.keys)
+    }
+
+    private static func processes(in processList: String, where matches: (Int32, String) -> Bool) -> [Int32: String] {
+        var result: [Int32: String] = [:]
+        for line in processList.split(whereSeparator: \Character.isNewline) {
+            let fields = line.split(maxSplits: 1, whereSeparator: \Character.isWhitespace)
+            guard fields.count == 2, let processID = Int32(fields[0]) else { continue }
             let command = String(fields[1])
-            return matches(command) ? processID : nil
-        })
+            if matches(processID, command) { result[processID] = command }
+        }
+        return result
     }
 
     private static func normalizedRuntimeRoot(_ runtimeRoot: String?) -> String? {
@@ -131,7 +184,7 @@ enum WineProcessMonitor {
             .filter { $0.hasSuffix(".exe") }
 
         return executableNames.contains {
-            !wineWindowsExecutables.contains($0) && $0 != "wowsilicon-audio.exe"
+            !wineWindowsExecutables.contains($0) && !["wowsilicon-audio.exe", "mop-window.exe"].contains($0)
         }
     }
 

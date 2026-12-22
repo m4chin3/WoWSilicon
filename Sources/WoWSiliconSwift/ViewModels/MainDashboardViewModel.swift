@@ -62,6 +62,21 @@ final class MainDashboardViewModel: ObservableObject {
     private var userPrefs: UserPrefs
     private var pendingVanillaTweaksLaunch = false
     @Published private(set) var isMoPRunning = false
+    @Published private var wineApplicationCommands: [String] = []
+    // Launching returns before the game is listed, so stay busy until it is.
+    @Published private var startingGame: (id: String, until: Date)?
+
+    var isCurrentGameRunning: Bool {
+        guard let currentVersion else { return false }
+        return (currentVersion.isMoP && isMoPRunning) || isGameRunning(currentVersion)
+    }
+
+    var isCurrentGameStarting: Bool { startingGame != nil && startingGame?.id == currentVersion?.id }
+
+    private func isGameRunning(_ version: GameVersion) -> Bool {
+        guard !wineApplicationCommands.isEmpty else { return false }
+        return WineProcessMonitor.isGameRunning(version, in: wineApplicationCommands, bottle: WineBottleService.currentBottleURL(prefs: userPrefs))
+    }
     private var launchTask: Task<Void, Never>?
     private var optionsSessionInitialVanillaTweaksParameters: String?
     private var optionsSessionInitialVersionID: String?
@@ -287,12 +302,14 @@ final class MainDashboardViewModel: ObservableObject {
         isForceQuittingWine = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let stopped = LaunchService.forceQuitWine(isMoP: isMoP)
-            let remainingProcessCount = WineProcessMonitor.currentApplicationProcessCount()
+            let remaining = WineProcessMonitor.currentApplicationCommands()
             DispatchQueue.main.async {
                 self?.isForceQuittingWine = false
-                if let remainingProcessCount {
-                    self?.wineProcessCount = remainingProcessCount
+                if let remaining {
+                    self?.wineProcessCount = remaining.count
+                    self?.wineApplicationCommands = remaining
                 }
+                self?.startingGame = nil
                 self?.refreshSnapshot()
                 guard stopped else {
                     if version != nil { self?.isGameOperationInProgress = false }
@@ -312,13 +329,19 @@ final class MainDashboardViewModel: ObservableObject {
 
     func monitorWineProcesses() async {
         while !Task.isCancelled {
-            let processCount = await Task.detached(priority: .utility) {
-                WineProcessMonitor.currentApplicationProcessCount()
+            let commands = await Task.detached(priority: .utility) {
+                WineProcessMonitor.currentApplicationCommands()
             }.value
+            let processCount = commands?.count
 
-            if !isForceQuittingWine, !isAudioOutputBusy, let processCount {
-                if wineProcessCount > 0, processCount == 0 { refreshWrathProfiles() }
-                wineProcessCount = processCount
+            if !isForceQuittingWine, !isAudioOutputBusy, let commands {
+                if wineProcessCount > 0, commands.isEmpty { refreshWrathProfiles() }
+                if wineProcessCount != commands.count { wineProcessCount = commands.count }
+                if wineApplicationCommands != commands.sorted() { wineApplicationCommands = commands.sorted() }
+            }
+            if let starting = startingGame,
+               Date() > starting.until || versionManager.versions[starting.id].map(isGameRunning) != false {
+                startingGame = nil
             }
 
             let interval = Self.wineProcessPollingIntervalSeconds(
@@ -353,6 +376,8 @@ final class MainDashboardViewModel: ObservableObject {
             || isCheckingWineProcesses
             || isForceQuittingWine
             || isLauncherLoading
+            || startingGame != nil
+            || (isMoPRunning && wineProcessCount == 0)
     }
 
     func selectGamePath() {
@@ -704,6 +729,8 @@ final class MainDashboardViewModel: ObservableObject {
                 do {
                     try await self.launchService.launch(version: currentVersion)
                 } catch {
+                    // Force Quit makes the game exit with an error, which is expected.
+                    guard !self.isForceQuittingWine else { return }
                     self.patchFeedback = PatchFeedback(title: "MoP Launch", message: error.localizedDescription, isError: true)
                 }
             }
@@ -774,7 +801,7 @@ final class MainDashboardViewModel: ObservableObject {
     private func handleLaunchOutcome(_ outcome: GameLaunchOutcome, version: GameVersion) {
         switch outcome {
         case .started:
-            break
+            startingGame = (version.id, Date().addingTimeInterval(20))
         case .versionMismatch(let base, let tweaked):
             versionMismatchData = (base, tweaked)
             shouldShowVersionMismatchPrompt = true

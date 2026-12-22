@@ -101,7 +101,8 @@ struct MainDashboardView: View {
                     },
                     onPlay: viewModel.launchGame,
                     canPlay: viewModel.canLaunch,
-                    isBusy: (viewModel.currentVersion?.isMoP == true && viewModel.isMoPRunning)
+                    isRunning: viewModel.isCurrentGameRunning,
+                    isBusy: viewModel.isCurrentGameStarting
                         || viewModel.isGameOperationInProgress
                         || viewModel.isForceQuittingWine
                         || viewModel.isCheckingWineProcesses
@@ -661,6 +662,7 @@ struct BottomBarView: View {
     let onMods: () -> Void
     let onPlay: () -> Void
     let canPlay: Bool
+    let isRunning: Bool
     let isBusy: Bool
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
@@ -680,9 +682,11 @@ struct BottomBarView: View {
 
             Spacer(minLength: 20)
 
-            Button("Play", action: onPlay)
+            // MoP runs once. Other games can start again after a confirmation.
+            Button(isRunning || isBusy ? "Busy" : "Play", action: onPlay)
                 .buttonStyle(.play)
-                .disabled(!canPlay || isBusy)
+                .disabled(!canPlay || isBusy || (isMoP && isRunning))
+                .help(isRunning && !isMoP ? "This game is running. Click to start another copy." : "")
         }
     }
 }

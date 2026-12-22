@@ -2,6 +2,44 @@ import XCTest
 @testable import WoWSiliconSwift
 
 final class WineProcessMonitorTests: XCTestCase {
+    func testCountsGamesListedByMacPathOnlyWhenWineRunsThem() {
+        let processList = """
+          601 /Users/test/My Games/MoP/Wow-64-rebuffed.exe
+          602 /usr/bin/editor /Users/test/Wow-64-rebuffed.exe
+          603 /Users/test/WoWSilicon/mop-window.exe
+          604 services.exe
+        """
+        let runsWine: (Int32) -> Bool = { $0 != 602 }
+
+        XCTAssertEqual(WineProcessMonitor.applicationProcessIDs(in: processList, runtimeRoot: nil, runsWine: runsWine), [601])
+        XCTAssertEqual(WineProcessMonitor.processIDs(in: processList, runtimeRoot: nil, runsWine: runsWine), [601, 603, 604])
+    }
+
+    func testRunningGameIsMatchedToItsOwnProfile() throws {
+        let bottle = URL(fileURLWithPath: "/Users/test/WoWSilicon")
+        func profile(_ template: String, _ path: String) throws -> GameVersion {
+            var version = try XCTUnwrap(VersionManager.profileTemplates[template] ?? VersionManager.defaultVersions[template])
+            version.gamePath = path
+            return version
+        }
+        let mop = try profile("pandasilicon", "/Users/test/My Games/MoP/Wow-64-rebuffed.exe")
+        let wrath = try profile("wrathsilicon", "/Users/test/My Games/Wrath/WoW.exe")
+        let other = try profile("wrathsilicon", "/Users/test/My Games/Wrath 2/WoW.exe")
+        let inside = try profile("wrathsilicon", "/Users/test/WoWSilicon/drive_c/Games/WoW.exe")
+        let cases: [(String, [Bool])] = [
+            ("/Users/test/My Games/MoP/Wow-64-rebuffed.exe", [true, false, false, false]),
+            (#"Z:\Users\test\My Games\Wrath\WoW.exe"#, [false, true, false, false]),
+            (#"Z:\Users\test\My Games\Wrath 2\Wow_tweaked.exe"#, [false, false, true, false]),
+            (#"C:\Games\WoW.exe"#, [false, false, false, true]),
+            (#"Z:\Users\test\My Games\Wrath\Launcher.exe"#, [false, false, false, false])
+        ]
+        for (command, expected) in cases {
+            XCTAssertEqual([mop, wrath, other, inside].map {
+                WineProcessMonitor.isGameRunning($0, in: [command], bottle: bottle)
+            }, expected, command)
+        }
+    }
+
     func testMatchesOpenFilesToOneBottle() {
         let output = """
         p10
