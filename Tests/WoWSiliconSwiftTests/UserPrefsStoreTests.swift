@@ -16,7 +16,6 @@ final class UserPrefsStoreTests: XCTestCase {
         let supportURL = try makeTemporaryDirectory()
         let store = UserPrefsStore(supportDirectory: supportURL)
         var prefs = UserPrefs.defaults
-        prefs.telemetryInstallID = "test-install"
         prefs.wineBottlePath = "/Games/TestBottle"
 
         store.save(prefs)
@@ -41,6 +40,20 @@ final class UserPrefsStoreTests: XCTestCase {
 
         let attributes = try FileManager.default.attributesOfItem(atPath: prefsURL.path)
         XCTAssertEqual(attributes[.modificationDate] as? Date, originalModificationDate)
+    }
+
+    func testSavingDropsOldTelemetrySettings() throws {
+        let supportURL = try makeTemporaryDirectory()
+        let store = UserPrefsStore(supportDirectory: supportURL)
+        let prefsURL = supportURL.appendingPathComponent("WoWSilicon/prefs.json")
+        try FileManager.default.createDirectory(at: prefsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"telemetry_enabled": true, "telemetry_consent_asked": true, "telemetry_install_id": "old", "enable_metal_hud": true}"#.utf8).write(to: prefsURL)
+
+        let prefs = store.load()
+        XCTAssertTrue(prefs.enableMetalHud)
+        store.save(prefs)
+
+        XCTAssertFalse(try String(contentsOf: prefsURL, encoding: .utf8).contains("telemetry"))
     }
 
     private func makeTemporaryDirectory() throws -> URL {

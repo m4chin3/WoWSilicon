@@ -31,7 +31,6 @@ final class MainDashboardViewModel: ObservableObject {
     @Published private(set) var versionMismatchData: (base: String, tweaked: String)?
     @Published var shouldShowMigrationPrompt: Bool = false
     @Published var shouldShowWineBottleMigrationPrompt: Bool = false
-    @Published var shouldShowTelemetryConsentPrompt: Bool = false
     @Published private(set) var wineBottlePath: String = ""
     @Published private(set) var audioOutputDevices: [WineAudioOutputDevice] = []
     @Published private(set) var audioInputDevices: [WineAudioOutputDevice] = []
@@ -70,7 +69,6 @@ final class MainDashboardViewModel: ObservableObject {
     private var patchStatusRefreshID = 0
     private var optionAsAltStatusRefreshID = 0
     private var retinaModeStatusRefreshID = 0
-    private var didRecordLaunchTelemetry = false
     static let allowedCursorSizeMultipliers = [1, 2, 4]
 
     private static func normalizedCursorSizeMultiplier(_ value: Int) -> Int {
@@ -94,15 +92,10 @@ final class MainDashboardViewModel: ObservableObject {
         }
 
         userPrefs = prefsStore.load()
-        userPrefs.telemetryEnabled = false
-        userPrefs.telemetryConsentAsked = true
-        let telemetryPrefsChanged = normalizeTelemetryPrefs()
         wineBottlePath = WineBottleService.currentBottleURL(prefs: userPrefs).path
-        let wineBottlePrefsChanged = updateWineBottleMigrationPromptState()
-        if telemetryPrefsChanged || wineBottlePrefsChanged {
+        if updateWineBottleMigrationPromptState() {
             persistUserPrefs()
         }
-        TelemetryService.shared.setClientTelemetryEnabled(userPrefs.telemetryEnabled)
 
         if !shouldShowMigrationPrompt && !result.decodeFailed {
             if result.requiresLegacyPrefsMigration {
@@ -113,8 +106,6 @@ final class MainDashboardViewModel: ObservableObject {
 
         refreshSnapshot()
         refreshWrathProfiles()
-        updateTelemetryConsentPromptState()
-        recordLaunchTelemetryIfNeeded()
     }
 
     func selectVersion(id: String) {
@@ -316,7 +307,6 @@ final class MainDashboardViewModel: ObservableObject {
             if !isForceQuittingWine, !isAudioOutputBusy, let processCount {
                 if wineProcessCount > 0, processCount == 0 { refreshWrathProfiles() }
                 wineProcessCount = processCount
-                TelemetryService.shared.updateGameRunning(processCount > 0)
             }
 
             let interval = Self.wineProcessPollingIntervalSeconds(
@@ -469,47 +459,36 @@ final class MainDashboardViewModel: ObservableObject {
         let result = versionStore.loadVersionManager()
         versionManager = result.manager
         userPrefs = prefsStore.load()
-        normalizeTelemetryPrefs()
         wineBottlePath = WineBottleService.currentBottleURL(prefs: userPrefs).path
-        TelemetryService.shared.setClientTelemetryEnabled(userPrefs.telemetryEnabled)
         migrateLegacyPrefsToCurrentVersion()
         persistVersionManager()
         refreshSnapshot()
         refreshWrathProfiles()
-        updateTelemetryConsentPromptState()
-        recordLaunchTelemetryIfNeeded()
         refreshOptionAsAltStatus()
         refreshRetinaModeStatus()
         updateWineBottleMigrationPromptState()
         persistUserPrefs()
-        updateTelemetryConsentPromptState()
         startWineProfileMigrationIfNeeded()
     }
 
     func startWineProfileMigrationIfNeeded() {
         let bottleURL = WineBottleService.currentBottleURL(prefs: userPrefs)
         let blocked = shouldShowMigrationPrompt || shouldShowWineBottleMigrationPrompt
-        let task = wineMigration.startProfileMigration(
+        wineMigration.startProfileMigration(
             bottleURL: bottleURL,
             blocked: blocked,
             completion: handleWineProfileMigrationOutcome
         )
-        if task != nil {
-            shouldShowTelemetryConsentPrompt = false
-        }
     }
 
     func retryWineProfileMigration() {
         let bottleURL = WineBottleService.currentBottleURL(prefs: userPrefs)
         let blocked = shouldShowMigrationPrompt || shouldShowWineBottleMigrationPrompt
-        let task = wineMigration.retryProfileMigration(
+        wineMigration.retryProfileMigration(
             bottleURL: bottleURL,
             blocked: blocked,
             completion: handleWineProfileMigrationOutcome
         )
-        if task != nil {
-            shouldShowTelemetryConsentPrompt = false
-        }
     }
 
     func handleWineBottleMigration(copyLegacyBottle: Bool) {
@@ -517,7 +496,6 @@ final class MainDashboardViewModel: ObservableObject {
         guard copyLegacyBottle else {
             userPrefs.wineBottleMigrationAsked = true
             persistUserPrefs()
-            updateTelemetryConsentPromptState()
             startWineProfileMigrationIfNeeded()
             return
         }
@@ -536,7 +514,6 @@ final class MainDashboardViewModel: ObservableObject {
                     isError: false
                 )
                 self.refreshWineBottleDependentStatuses()
-                self.updateTelemetryConsentPromptState()
                 self.startWineProfileMigrationIfNeeded()
             case .failure(let error):
                 self.patchFeedback = PatchFeedback(
@@ -782,7 +759,7 @@ final class MainDashboardViewModel: ObservableObject {
     private func handleLaunchOutcome(_ outcome: GameLaunchOutcome, version: GameVersion) {
         switch outcome {
         case .started:
-            recordWowStartTelemetry(for: version)
+            break
         case .versionMismatch(let base, let tweaked):
             versionMismatchData = (base, tweaked)
             shouldShowVersionMismatchPrompt = true
@@ -1394,20 +1371,6 @@ final class MainDashboardViewModel: ObservableObject {
         )
     }
 
-    func telemetryEnabledBinding() -> Binding<Bool> {
-        Binding(
-            get: { self.userPrefs.telemetryEnabled },
-            set: { enabled in
-                self.setTelemetryEnabled(enabled, markConsentAsked: true)
-            }
-        )
-    }
-
-    func handleTelemetryConsent(accepted: Bool) {
-        shouldShowTelemetryConsentPrompt = false
-        setTelemetryEnabled(accepted, markConsentAsked: true)
-    }
-
     var optionAsAltStatusText: String {
         switch optionAsAltStatus {
         case .unknown:
@@ -1731,23 +1694,6 @@ final class MainDashboardViewModel: ObservableObject {
     }
 
     @discardableResult
-    private func normalizeTelemetryPrefs() -> Bool {
-        let trimmedID = userPrefs.telemetryInstallID.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedID.isEmpty {
-            userPrefs.telemetryInstallID = UUID().uuidString
-            return true
-        }
-        return false
-    }
-
-    private func updateTelemetryConsentPromptState() {
-        shouldShowTelemetryConsentPrompt = !shouldShowMigrationPrompt
-            && !shouldShowWineBottleMigrationPrompt
-            && !wineMigration.isMigrationInProgress
-            && !userPrefs.telemetryConsentAsked
-    }
-
-    @discardableResult
     private func updateWineBottleMigrationPromptState() -> Bool {
         guard !shouldShowMigrationPrompt, !userPrefs.wineBottleMigrationAsked else {
             shouldShowWineBottleMigrationPrompt = false
@@ -1792,7 +1738,6 @@ final class MainDashboardViewModel: ObservableObject {
                 isError: true
             )
         }
-        updateTelemetryConsentPromptState()
     }
 
     private func presentWineBottleAlert(_ message: String) {
@@ -1802,37 +1747,6 @@ final class MainDashboardViewModel: ObservableObject {
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
         alert.runModal()
-    }
-
-    private func setTelemetryEnabled(_ enabled: Bool, markConsentAsked: Bool) {
-        userPrefs.telemetryEnabled = enabled
-        TelemetryService.shared.setClientTelemetryEnabled(enabled)
-        if markConsentAsked {
-            userPrefs.telemetryConsentAsked = true
-            shouldShowTelemetryConsentPrompt = false
-        }
-        normalizeTelemetryPrefs()
-        persistUserPrefs()
-        if enabled {
-            recordLaunchTelemetryIfNeeded()
-        }
-    }
-
-    private func recordLaunchTelemetryIfNeeded() {
-        guard userPrefs.telemetryEnabled, !didRecordLaunchTelemetry else { return }
-        didRecordLaunchTelemetry = true
-        TelemetryService.shared.recordLaunch(
-            prefs: userPrefs,
-            context: TelemetryEventContext(version: versionManager.currentVersion)
-        )
-    }
-
-    private func recordWowStartTelemetry(for version: GameVersion) {
-        guard userPrefs.telemetryEnabled else { return }
-        TelemetryService.shared.recordWowStart(
-            prefs: userPrefs,
-            context: TelemetryEventContext(version: version)
-        )
     }
 
     private func handleVanillaTweaksParametersChange(previousValue: String, currentValue: String, version: GameVersion) {

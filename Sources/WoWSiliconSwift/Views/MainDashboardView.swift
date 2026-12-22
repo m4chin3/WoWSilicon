@@ -184,16 +184,6 @@ struct MainDashboardView: View {
         } message: {
             Text("An existing ~/.wine bottle was found. WoWSilicon can copy it to ~/WoWSilicon. The original bottle will be kept, so other Wine applications can continue using it.")
         }
-        .alert("Share Anonymous Stats?", isPresented: $viewModel.shouldShowTelemetryConsentPrompt) {
-            Button("No Thanks", role: .cancel) {
-                viewModel.handleTelemetryConsent(accepted: false)
-            }
-            Button("Share Anonymous Stats") {
-                viewModel.handleTelemetryConsent(accepted: true)
-            }
-        } message: {
-            Text("Help us show anonymous WoWSilicon usage stats, like how many people use the launcher, which WoW versions are used, macOS version, renderer, x87 translation, and configured realmlist server. We do not collect your IP address, username, account name, character name, file paths, or hardware identifiers.")
-        }
         .alert("Rosetta 2 Required", isPresented: $viewModel.shouldShowRosettaInstallPrompt) {
             Button("Not Now", role: .cancel) {
                 viewModel.handleRosettaInstallPrompt(install: false)
