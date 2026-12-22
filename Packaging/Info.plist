@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>WoWSilicon-MoP</string>
+	<string>WoWSilicon</string>
 	<key>CFBundleExecutable</key>
 	<string>WoWSilicon</string>
 	<key>CFBundleIconFile</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleIdentifier</key>
 	<string>local.wowsetup.WoWSiliconMoP</string>
 	<key>CFBundleName</key>
-	<string>WoWSilicon-MoP</string>
+	<string>WoWSilicon</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -23,7 +23,7 @@
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleVersion</key>
-	<string>30202</string>
+	<string>30202.1</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.games</string>
 	<key>LSMinimumSystemVersion</key>
