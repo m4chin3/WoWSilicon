@@ -41,6 +41,11 @@ struct MoPOptions: Codable, Equatable, Sendable {
             self.labels = labels
             self.values = values ?? labels.indices.map(String.init)
         }
+
+        func accepts(_ value: String) -> Bool {
+            guard MoPOptions.fpsLimits.contains(where: { $0.id == id }) else { return values.contains(value) }
+            return Int(value).map(FPSLimit.isValid) == true
+        }
     }
 
     var window: Window = .borderless
@@ -91,10 +96,12 @@ struct MoPOptions: Codable, Equatable, Sendable {
 
     static let toggle = ["Off", "On"]
     static let display = [
-        Control("gxVSync", "VSync", toggle),
-        Control("maxFPS", "Foreground FPS Limit", ["30", "60", "90", "100", "120", "144", "165", "240"],
-                ["30", "60", "90", "100", "120", "144", "165", "240"]),
-        Control("maxFPSBk", "Background FPS Limit", ["10", "15", "30", "60"], ["10", "15", "30", "60"])
+        Control("gxVSync", "VSync", toggle)
+    ]
+    // These take any number instead of a value from a list.
+    static let fpsLimits = [
+        Control("maxFPS", "Foreground FPS Limit", []),
+        Control("maxFPSBk", "Background FPS Limit", [])
     ]
     static let quality = [
         Control("textureQuality", "Texture Resolution", ["Low", "Fair", "Medium", "High"]),
@@ -120,7 +127,7 @@ struct MoPOptions: Codable, Equatable, Sendable {
                 (0...10).map { "\($0 * 10)%" }, (0...10).map { String(Double($0) / 10) })
     }
 
-    static let graphics = display + quality + distance
+    static let graphics = display + fpsLimits + quality + distance
     static let audio = sound + volumes
 
     private static let mipKeys = ["worldBaseMip", "terrainMipLevel", "componentTextureLevel"]
@@ -186,7 +193,7 @@ struct MoPOptions: Codable, Equatable, Sendable {
     var overrides: [(String, String)] {
         var result = [(String, String)]()
         for control in Self.graphics + Self.audio {
-            guard let value = selections[control.id], control.values.contains(value) else { continue }
+            guard let value = selections[control.id], control.accepts(value) else { continue }
             if control.id == "textureQuality" {
                 guard let index = control.values.firstIndex(of: value) else { continue }
                 result.append(contentsOf: zip(Self.mipKeys, Self.mipLevels[index]))

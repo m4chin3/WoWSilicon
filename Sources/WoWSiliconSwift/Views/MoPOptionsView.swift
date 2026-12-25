@@ -86,6 +86,11 @@ struct MoPGameSettings: View {
                         }
                         Divider()
                         rows(MoPOptions.display)
+                        ForEach(MoPOptions.fpsLimits) { control in
+                            Divider()
+                            fpsLimit(control)
+                        }
+                        FPSLimitHelp()
                     }
                 }
                 GroupBox("Quality") { rows(MoPOptions.quality) }
@@ -107,10 +112,21 @@ struct MoPGameSettings: View {
     private func selection(_ control: MoPOptions.Control) -> Binding<String> {
         Binding(
             get: {
-                guard let value = options.selections[control.id], control.values.contains(value) else { return "" }
+                guard let value = options.selections[control.id], control.accepts(value) else { return "" }
                 return value
             },
             set: { options.selections[control.id] = $0.isEmpty ? nil : $0 }
+        )
+    }
+
+    private func fpsLimit(_ control: MoPOptions.Control) -> some View {
+        let text = selection(control)
+        let game = gameValues[control.id]?.label
+        return FPSLimitField(
+            title: control.title,
+            limit: Binding(get: { Int(text.wrappedValue) }, set: { text.wrappedValue = $0.map(String.init) ?? "" }),
+            prompt: game.map { "Game · \($0)" } ?? "In Game",
+            start: game.flatMap(Int.init) ?? (control.id == "maxFPS" ? 100 : 30)
         )
     }
 

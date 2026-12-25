@@ -207,8 +207,6 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
     ]
 
     static let commonRefreshRates = [30, 60, 120, 144, 165, 240]
-    static let commonFPSLimits = [30, 60, 90, 100, 120, 144, 165, 240, 0]
-    static let commonBackgroundFPSLimits = [10, 15, 30, 60]
 
     enum CodingKeys: String, CodingKey {
         case backend, vulkanDriver, hdrEnabled, windowMode, resolution, refreshRate, vsync, multisampling
