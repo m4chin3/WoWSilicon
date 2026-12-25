@@ -13,7 +13,7 @@ enum WoWSiliconEntryPoint {
             return
         }
         // A separate, windowless instance launches the game. It never opens the
-        // dashboard or reads/writes the active profile list.
+        // dashboard or changes the profile list.
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         Task { @MainActor in
@@ -37,6 +37,7 @@ enum WoWSiliconEntryPoint {
 struct WoWSiliconSwiftApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var viewModel = MainDashboardViewModel()
+    @AppStorage(MenuBarItem.key) private var showMenuBarItem = true
 
     var body: some Scene {
         Window("WoWSilicon", id: "main") {
@@ -62,7 +63,17 @@ struct WoWSiliconSwiftApp: App {
                 Button("About This Build") {
                     LocalBuild.showInfo()
                 }
+                Button("Check for New Build…") {
+                    LocalBuild.checkForNewBuild()
+                }
             }
+        }
+
+        MenuBarExtra(isInserted: $showMenuBarItem) {
+            MenuBarView(viewModel: viewModel)
+        } label: {
+            Image(systemName: viewModel.wineProcessCount > 0 ? "gamecontroller.fill" : "gamecontroller")
+                .accessibilityLabel("WoWSilicon")
         }
     }
 
@@ -85,6 +96,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         .terminateNow
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !MenuBarItem.isEnabled
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard let window = MainWindow.current, !window.isVisible else { return true }
+        MainWindow.show()
+        return false
     }
 }
 

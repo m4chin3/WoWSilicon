@@ -62,6 +62,36 @@ final class LauncherAppServiceTests: XCTestCase {
         XCTAssertThrowsError(try LaunchShortcut.profile(id: UUID(), support: support))
     }
 
+    func testLauncherFollowsItsProfileUntilItIsRemoved() throws {
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: support) }
+        let store = VersionStore(supportDirectory: support)
+        var manager = VersionManager.makeDefault()
+        manager.addProfile(name: "Wrath", templateID: "wrathsilicon")
+        let created = try XCTUnwrap(manager.currentVersion)
+        let id = UUID()
+        try LaunchShortcut(profile: created).save(id: id, support: support)
+
+        manager.updateCurrentVersion {
+            $0.gamePath = "/Games/Moved/Wow.exe"
+            $0.settings.environmentVariables = "NEW=1"
+        }
+        let changed = try XCTUnwrap(manager.currentVersion)
+        manager.addProfile(name: "Other", templateID: "pandasilicon")
+        try store.save(manager: manager)
+        XCTAssertEqual(try LaunchShortcut.profile(id: id, support: support), changed)
+
+        try manager.applyProfileRows(manager.profileRows.filter { $0.id != created.id }, removing: [created.id])
+        try store.save(manager: manager)
+        XCTAssertEqual(try LaunchShortcut.profile(id: id, support: support), created)
+
+        // An unreadable list is left alone.
+        let list = support.appendingPathComponent("WoWSilicon/versions.json")
+        try Data("broken".utf8).write(to: list)
+        XCTAssertEqual(try LaunchShortcut.profile(id: id, support: support), created)
+        XCTAssertEqual(try Data(contentsOf: list), Data("broken".utf8))
+    }
+
     func testReadsShortcutsFromEarlierBuilds() throws {
         let support = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: support) }

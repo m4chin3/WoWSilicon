@@ -80,6 +80,12 @@ struct VersionStore {
         )
     }
 
+    /// One saved profile as it is now. Only reads, unlike `loadVersionManager`.
+    func savedProfile(id: String) -> GameVersion? {
+        guard let url = versionsFileURL(), let data = try? Data(contentsOf: url) else { return nil }
+        return (try? JSONDecoder().decode(VersionManager.self, from: data))?.versions[id]
+    }
+
     // Saving a new list replaces the file, so keep a copy. Returns nil if that failed.
     private func backUpUnreadableProfiles(_ file: URL) -> URL? {
         let folder = file.deletingLastPathComponent().appendingPathComponent("Backups", isDirectory: true)

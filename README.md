@@ -49,7 +49,7 @@ open .build/WoWSilicon.app
 
 Use `WOWSILICON_APP` for a different source app path. For subsequent builds,
 move the previous app aside or run `tools/build-fork.sh /path/to/new.app`.
-The result is ad-hoc signed for local use. Automatic updates are disabled.
+The result is ad-hoc signed for local use. It never updates itself.
 
 ## Play
 
@@ -105,13 +105,21 @@ Choose **Options → General → Create Launcher App…** to make a small app th
 starts the selected profile’s game directly, for example from the Dock or
 Spotlight. It is created on your Mac and nothing is sent anywhere. The game path
 and launcher settings, including custom environment variables, stay in a local
-snapshot under `~/Library/Application Support/WoWSilicon/Shortcuts`.
-A launcher uses that snapshot even after its profile changes or is removed.
-Create it again if you move WoWSilicon or the game folder, or want new settings.
+file under `~/Library/Application Support/WoWSilicon/Shortcuts`.
+A launcher always uses the current settings of its profile. If you remove the
+profile, it uses the settings from when you created the launcher.
+Create it again if you move WoWSilicon.
 It launches the game from a separate windowless instance. MoP uses its
 dedicated bottle and other games use the bottle currently set in Options.
 Shortcuts made by earlier builds still work if **Allow Running Scripts** is on
 in the Shortcuts app’s advanced settings.
+
+### Menu bar
+
+The controller icon in the menu bar starts any profile, shows what is running
+and can Force Quit it. While it is on, closing the window keeps WoWSilicon
+open. Turn it off with **Options → General → Show in menu bar**, and closing
+the window quits the app.
 
 ### Crash notice
 
@@ -132,6 +140,7 @@ the selected bottle, including any other games using that same bottle.
 This fork has no telemetry, crash reporting or automatic update checks, and it
 never uploads logs. The launcher connects to the internet only when you:
 
+- click **Check for New Build**, which asks GitHub for this fork’s latest release
 - install, update or check addons, which contacts each addon’s Git host
 - install the Visual C++ runtime (Microsoft) or Wine Mono (downloaded by Wine)
 - install Rosetta or Git, which opens Apple’s installers

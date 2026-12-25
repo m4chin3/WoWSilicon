@@ -120,9 +120,7 @@ struct MainDashboardView: View {
                 .ignoresSafeArea()
             dashboardContent
         }
-        .task {
-            await viewModel.monitorWineProcesses()
-        }
+        .onAppear { viewModel.startMonitoringWineProcesses() }
         .sheet(isPresented: $showAddVersionSheet) {
             AddVersionSheet { name, baseID, wantsLauncher in
                 showAddVersionSheet = false

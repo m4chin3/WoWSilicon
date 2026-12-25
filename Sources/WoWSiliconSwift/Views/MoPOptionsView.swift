@@ -34,7 +34,7 @@ struct MoPGeneralSection: View {
                 }
             }
             Divider().padding(.vertical, 4)
-            Button("About This Build") { LocalBuild.showInfo() }
+            AppOptionsSection()
         }
         .buttonStyle(.bordered)
     }

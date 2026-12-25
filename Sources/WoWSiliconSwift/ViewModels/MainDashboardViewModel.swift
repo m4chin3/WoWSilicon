@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import AppKit
 import Foundation
@@ -76,10 +77,27 @@ final class MainDashboardViewModel: ObservableObject {
 
     var isCurrentGameStarting: Bool { startingGame != nil && startingGame?.id == currentVersion?.id }
 
-    private func isGameRunning(_ version: GameVersion) -> Bool {
+    func isGameRunning(_ version: GameVersion) -> Bool {
         guard !wineApplicationCommands.isEmpty else { return false }
         return WineProcessMonitor.isGameRunning(version, in: wineApplicationCommands, bottle: WineBottleService.currentBottleURL(prefs: userPrefs))
     }
+    var isLaunchBusy: Bool {
+        isGameOperationInProgress || isCheckingWineProcesses || isForceQuittingWine || startingGame != nil
+            || wineMigration.isMigrationInProgress
+    }
+
+    /// One entry per bottle with a running game, since Force Quit stops a whole bottle.
+    var forceQuitTargets: [ForceQuitTarget] {
+        let running = versions.filter(isGameRunning)
+        let targets = [running.filter { !$0.isMoP }, running.filter(\.isMoP)].compactMap { group in
+            group.first.map { ForceQuitTarget(name: group.map(\.displayName).joined(separator: ", "), version: $0) }
+        }
+        guard targets.isEmpty, wineProcessCount > 0, let currentVersion else { return targets }
+        return [ForceQuitTarget(name: "Wine", version: currentVersion)]
+    }
+    private var pendingMenuLaunchID: String?
+    private var attentionObserver: AnyCancellable?
+    private var monitorTask: Task<Void, Never>?
     private var launchTask: Task<Void, Never>?
     private var optionsSessionInitialVanillaTweaksParameters: String?
     private var optionsSessionInitialVersionID: String?
@@ -127,6 +145,27 @@ final class MainDashboardViewModel: ObservableObject {
 
         refreshSnapshot()
         refreshWrathProfiles()
+
+        // These appear in the main window, which can be hidden behind the menu bar item.
+        attentionObserver = Publishers.MergeMany(
+            $patchFeedback.map { $0 != nil }.eraseToAnyPublisher(),
+            $crashNotice.map { $0 != nil }.eraseToAnyPublisher(),
+            $shouldShowExistingWinePrompt.eraseToAnyPublisher(),
+            $shouldShowVanillaTweaksPrompt.eraseToAnyPublisher(),
+            $shouldShowVersionMismatchPrompt.eraseToAnyPublisher()
+        )
+        .filter { $0 }
+        .receive(on: DispatchQueue.main)
+        .sink { _ in MainActor.assumeIsolated { MainWindow.showIfHidden() } }
+    }
+
+    /// Selects a profile and starts its game, once its patch check has finished.
+    func launchProfile(id: String) {
+        guard !isLaunchBusy else { return }
+        // Options and the managers belong to the selected profile, so do not switch under them.
+        guard MainWindow.current?.attachedSheet == nil else { return MainWindow.show() }
+        pendingMenuLaunchID = id
+        if id == currentVersionID { refreshSnapshot() } else { selectVersion(id: id) }
     }
 
     func selectVersion(id: String) {
@@ -299,9 +338,13 @@ final class MainDashboardViewModel: ObservableObject {
         forceQuitWine(launchAfter: nil)
     }
 
-    private func forceQuitWine(launchAfter version: GameVersion?) {
+    func forceQuitWine(for target: GameVersion) {
+        forceQuitWine(for: target, launchAfter: nil)
+    }
+
+    private func forceQuitWine(for target: GameVersion? = nil, launchAfter version: GameVersion?) {
         guard !isForceQuittingWine else { return }
-        let isMoP = (version ?? currentVersion)?.isMoP == true
+        let isMoP = (target ?? version ?? currentVersion)?.isMoP == true
         isForceQuittingWine = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let stopped = LaunchService.forceQuitWine(isMoP: isMoP)
@@ -330,7 +373,13 @@ final class MainDashboardViewModel: ObservableObject {
         }
     }
 
-    func monitorWineProcesses() async {
+    /// Runs for as long as the app does, also while the window is hidden.
+    func startMonitoringWineProcesses() {
+        guard monitorTask == nil else { return }
+        monitorTask = Task { await monitorWineProcesses() }
+    }
+
+    private func monitorWineProcesses() async {
         while !Task.isCancelled {
             let commands = await Task.detached(priority: .utility) {
                 WineProcessMonitor.currentApplicationCommands()
@@ -1637,6 +1686,10 @@ final class MainDashboardViewModel: ObservableObject {
 
                 let gamePathReady = !version.gamePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 self.canLaunch = gamePathReady && gamePatchDescriptor.applied
+                if let pending = self.pendingMenuLaunchID {
+                    self.pendingMenuLaunchID = nil
+                    if pending == version.id { self.launchGame() }
+                }
             }
         }
     }

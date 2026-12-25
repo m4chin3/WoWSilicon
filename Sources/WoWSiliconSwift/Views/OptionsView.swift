@@ -164,10 +164,7 @@ struct OptionsView: View {
             launcherAppControls
             Divider()
                 .padding(.vertical, 4)
-            Button("About This Build") {
-                LocalBuild.showInfo()
-            }
-            .buttonStyle(.bordered)
+            AppOptionsSection()
         }
     }
 
@@ -577,7 +574,7 @@ struct OptionsView: View {
             Text("Launcher App")
                 .font(.headline)
 
-            Text("Create an app that starts this game directly, for the Dock or Spotlight. It keeps the current settings until you create it again.")
+            Text("Create an app that starts this game directly, for the Dock or Spotlight. It always uses this profile’s current settings.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

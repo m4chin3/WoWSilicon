@@ -119,7 +119,8 @@ enum LauncherAppService {
 }
 
 // A launcher holds no game settings itself. It can only name a locally saved
-// snapshot, never an arbitrary file. Shortcuts from earlier builds do the same.
+// file, which names the profile and keeps a copy in case that is removed.
+// Shortcuts from earlier builds do the same.
 struct LaunchShortcut: Codable {
     static let argument = "--launch-shortcut"
     // Shortcuts made by earlier builds, which only supported MoP.
@@ -176,7 +177,9 @@ struct LaunchShortcut: Codable {
         if let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
            info.isRegularFile == true, info.isSymbolicLink == false,
            let data = try? Data(contentsOf: url) {
-            if let shortcut = try? JSONDecoder().decode(Self.self, from: data) { return shortcut.profile }
+            if let saved = try? JSONDecoder().decode(Self.self, from: data).profile {
+                return VersionStore(supportDirectory: support).savedProfile(id: saved.id) ?? saved
+            }
             if let snapshot = try? JSONDecoder().decode(MoPSnapshot.self, from: data),
                var profile = VersionManager.profileTemplates["pandasilicon"] {
                 profile.gamePath = snapshot.gamePath
