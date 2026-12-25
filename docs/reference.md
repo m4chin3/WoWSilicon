@@ -2,7 +2,8 @@
 
 Everything beyond the [setup guide](../README.md).
 
-This branch adds Whitemane Rebuffed MoP 5.4.8, the Rosetta x87 recovery
+This unofficial fork of
+[WoWSilicon](https://github.com/WoWSilicon/WoWSilicon) adds Whitemane Rebuffed MoP 5.4.8, the Rosetta x87 recovery
 fix and the optional Whitemane Wrath SkinLevels fix. See the
 [compatibility notes](compatibility-fixes.md) for sources and limitations.
 It can also make [launcher apps](#launcher-apps) that start a game directly.

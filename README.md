@@ -4,8 +4,16 @@
 
 <h1 align="center">WoWSilicon</h1>
 
-Play older World of Warcraft clients on Apple Silicon Macs. This is an unofficial
-fork of [WoWSilicon](https://github.com/WoWSilicon/WoWSilicon) that adds
+<p align="center"><b>Unofficial fork by m4chin3</b><br>Based on WoWSilicon 3.2.2</p>
+
+> [!IMPORTANT]
+> **This is a fork, not the original WoWSilicon.** It is maintained separately
+> from the [original project](https://github.com/WoWSilicon/WoWSilicon) and has
+> its own builds. Please report problems
+> [here](https://github.com/m4chin3/WoWSilicon/issues), not to the original
+> project.
+
+Play older World of Warcraft clients on Apple Silicon Macs. This fork adds
 Whitemane’s Mists of Pandaria client and fixes for Wrath.
 
 **No telemetry.** The launcher does not report anything about you, your Mac or
