@@ -38,11 +38,15 @@ struct GameErrorLog: Equatable, Sendable {
 struct GameCrashNotice: Equatable {
     let profileName: String
     let log: GameErrorLog
+    /// The game saved no error log of its own, so `log` is Wine's output.
+    var isWineLog = false
 
     var title: String { "\(profileName) Crashed" }
     var message: String {
-        let reason = log.reason.map { "The game reported: \($0)\n\n" } ?? ""
-        return reason + "It saved an error log in the game’s Errors folder."
+        let source = isWineLog ? "The Wine log says" : "The game reported"
+        let reason = log.reason.map { "\(source): \($0)\n\n" } ?? ""
+        return reason + (isWineLog ? "The game did not save an error log of its own."
+            : "It saved an error log in the game’s Errors folder.")
     }
 }
 

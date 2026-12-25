@@ -153,7 +153,7 @@ struct MainDashboardView: View {
             isPresented: Binding(get: { viewModel.crashNotice != nil }, set: { if !$0 { viewModel.crashNotice = nil } }),
             presenting: viewModel.crashNotice
         ) { notice in
-            Button("Open Error Log") { NSWorkspace.shared.open(notice.log.url) }
+            Button(notice.isWineLog ? "Open Wine Log" : "Open Error Log") { NSWorkspace.shared.open(notice.log.url) }
             Button("Close", role: .cancel) { }
         } message: { notice in
             Text(notice.message)

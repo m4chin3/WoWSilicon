@@ -68,10 +68,7 @@ struct MoPEnvironment {
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
             throw SetupError("Whitemane MoP is already running. Quit the game before starting it again.")
         }
-        let url = logs.appendingPathComponent("wine-\(UUID().uuidString).log")
-        guard fm.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
-            else { throw SetupError("Unable to create the Wine log.") }
-        let log = try FileHandle(forWritingTo: url)
+        let log = try GameLog.create(at: GameLog.newFile(in: logs), profileName: "PandaSilicon")
         defer { try? log.close() }
         try body(log)
     }

@@ -523,6 +523,8 @@ struct OptionsView: View {
             HStack(spacing: 10) {
                 Button("Show in Finder", action: viewModel.openWineBottleLocation)
                     .buttonStyle(.bordered)
+                Button("Open Logs", action: viewModel.openLogs)
+                    .buttonStyle(.bordered)
                 Button("Set/Change…", action: viewModel.selectWineBottleLocation)
                     .buttonStyle(.bordered)
                     .disabled(!viewModel.canChangeWineBottleLocation)

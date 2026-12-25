@@ -428,6 +428,26 @@ final class MainDashboardViewModel: ObservableObject {
         return true
     }
 
+    /// Uses the Wine log when a crashed game saved no error log of its own.
+    private func reportWineCrash(_ exit: GameExit) async {
+        guard let folder = exit.version.gameDirectoryURL,
+              let reason = await Task.detached(operation: { GameLog.crashReason(at: exit.log) }).value else { return }
+        for _ in 0..<3 {
+            if await reportCrash(profileName: exit.version.displayName, folder: folder, since: exit.started) { return }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        crashWatch.stop(folder: folder)
+        crashNotice = GameCrashNotice(profileName: exit.version.displayName,
+                                      log: GameErrorLog(url: exit.log, reason: reason), isWineLog: true)
+        NSApp.requestUserAttention(.informationalRequest)
+    }
+
+    func openLogs() {
+        try? FileManager.default.createDirectory(at: GameLog.folder, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        NSWorkspace.shared.open(GameLog.folder)
+    }
+
     static func wineProcessPollingIntervalSeconds(
         processCount: Int,
         isLaunchOrShutdownActive: Bool
@@ -847,10 +867,11 @@ final class MainDashboardViewModel: ObservableObject {
     }
 
     private func installLaunchTerminationHandler() {
-        launchService.processDidTerminate = { [weak self] in
+        launchService.processDidTerminate = { [weak self] exit in
             guard let self else { return }
             self.refreshSnapshot()
             self.refreshWrathProfiles()
+            if let exit, !self.isForceQuittingWine { Task { await self.reportWineCrash(exit) } }
         }
     }
 

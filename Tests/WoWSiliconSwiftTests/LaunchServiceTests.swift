@@ -222,6 +222,10 @@ final class LaunchServiceTests: XCTestCase {
         ))
         XCTAssertEqual(modificationDateAfter, modificationDateBefore)
         XCTAssertFalse(script.contains(bundledD3D9.path))
+        let log = URL(fileURLWithPath: "/Logs/It's one.log")
+        let logged = try LaunchService.shared.shortcutShellScript(for: version, log: log)
+        XCTAssertTrue(logged.contains(#"printf '\nExited with status %s\n' "$?""#), logged)
+        XCTAssertTrue(logged.hasSuffix(") >> \(LaunchService.shared.shellQuote(log.path)) 2>&1 &"), logged)
 
         try Data("outdated".utf8).write(to: installedD3D9)
         XCTAssertThrowsError(try LaunchService.shared.shortcutShellScript(for: version)) { error in

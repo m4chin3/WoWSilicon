@@ -123,8 +123,14 @@ the window quits the app.
 
 ### Crash notice
 
-While WoWSilicon is open, it tells you when a game crashes and saves an error
-log, and can open that log. Nothing is sent anywhere.
+While WoWSilicon is open, it tells you when a game crashes and can open the
+error log the game saved. If there is none, it looks for a crash in the Wine
+log of games started from the main window or the menu bar.
+
+Wine logs of the last 10 launches are kept in `~/Library/Logs/WoWSilicon`, and
+for MoP in `~/Library/Logs/Whitemane-MoP`. **Options → General → Open Logs**
+shows them. With **Show Terminal** on, the output goes to Terminal instead.
+Nothing is sent anywhere.
 
 ### Settings and bottles
 
