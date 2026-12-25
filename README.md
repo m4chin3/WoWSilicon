@@ -4,171 +4,148 @@
 
 <h1 align="center">WoWSilicon</h1>
 
-## PandaSilicon fork
+Play older World of Warcraft clients on Apple Silicon Macs. This is an unofficial
+fork of [WoWSilicon](https://github.com/WoWSilicon/WoWSilicon) that adds
+Whitemane’s Mists of Pandaria client and fixes for Wrath.
 
-This branch adds Whitemane Rebuffed MoP 5.4.8, the Rosetta x87 recovery
-fix and the optional Whitemane Wrath SkinLevels fix. See the
-[compatibility notes](docs/compatibility-fixes.md) for sources and limitations.
-It can also make [launcher apps](#launcher-apps) that start a game directly.
+**No telemetry.** The launcher does not report anything about you, your Mac or
+your games.
 
-**No telemetry.** The original app’s usage reporting is removed, and the launcher
-does not report anything about you, your Mac or your games. See
-[what uses the network](#privacy-and-network-use).
+1. [Install WoWSilicon](#1-install-wowsilicon)
+2. Set up your server: [Whitemane](#2-whitemane) or [Warmane](#3-warmane)
+3. [If something goes wrong](#if-something-goes-wrong)
 
-## Download
+## You need
 
-Get the DMG from [Releases](https://github.com/m4chin3/WoWSilicon/releases).
-It needs an Apple Silicon Mac, macOS 26.2 or later and Rosetta. No game client
-is included.
+- An Apple Silicon Mac with macOS 26.2 or later
+- Rosetta. If it is missing, run `softwareupdate --install-rosetta` in Terminal.
+- An account on your server and enough disk space for its game client.
+  WoWSilicon does not include a client.
 
-The app has the same name as the original WoWSilicon. Dragging it to
-Applications replaces the original. Your profiles and settings carry over, and
-the old ones are copied to `~/Library/Application Support/WoWSilicon/Backups`
-on first launch. Do not use both apps side by side, since they share settings.
-This build is based on 3.2.2. The original 3.3.0 preview uses a different Wine
-bottle, so do not install this over it without moving `~/WoWSilicon` aside.
+## 1. Install WoWSilicon
 
-The app is not notarized, so macOS blocks it at first. After copying it to
-Applications, run:
+1. Download the DMG from the [latest release](https://github.com/m4chin3/WoWSilicon/releases/latest).
+2. Open it and drag WoWSilicon to Applications. This replaces the original
+   WoWSilicon if you have it. Your profiles and settings carry over.
 
-```sh
-xattr -cr /Applications/WoWSilicon.app
-```
+   > Coming from the original 3.3.0 preview? Move `~/WoWSilicon` aside first.
+   > It uses a different Wine bottle.
 
-## Build on Apple Silicon
+   <img src="docs/assets/setup/install.png" alt="The open disk image with WoWSilicon and the Applications folder" width="560">
 
-Install WoWSilicon 3.2.2 in Applications for its Wine revision 17, audio helper
-and icon. Install Xcode and Rust for Apple Silicon. The bundled Wine loader
-requires macOS 26.2 or later and Rosetta. Run the following in this checkout.
+3. The app is not notarized by Apple, so macOS blocks it at first. Open Terminal,
+   paste this and press Return:
 
-```sh
-GIT_CONFIG_GLOBAL=/dev/null swift test
-make bundle
-open .build/WoWSilicon.app
-```
+   ```sh
+   xattr -cr /Applications/WoWSilicon.app
+   ```
 
-Use `WOWSILICON_APP` for a different source app path. For subsequent builds,
-move the previous app aside or run `tools/build-fork.sh /path/to/new.app`.
-The result is ad-hoc signed for local use. It never updates itself.
+   It removes the download quarantine from this one app.
+4. Open WoWSilicon.
 
-## Play
+## 2. Whitemane
 
-Install the client separately. Click **Create Profile…** on first launch or
-**+** to add another profile. Choose **PandaSilicon (5.4.8)** and enter a
-profile name. Choose the folder containing
-`Wow-64-rebuffed.exe`, `rebuffed.dll` and `Data/rebuffed.mpq` and press Play.
-The launcher can detect a single compatible client in Whitemane’s default games folder.
-MoP uses its own
-64-bit bottle at `~/WoWSilicon-MoP`, borderless display and Direct3D 9.
-Keep using Whitemane for client updates. Select the folder again if it moves.
+These steps cover two realms: **Stormstout** (Mists of Pandaria) and
+**Frostmourne** (Wrath of the Lich King). The numbers in the pictures match the
+steps.
 
-The launcher uses one shared game icon. It reads `Game.ico` from the fork’s
-Application Support folder or extracts a 48 × 48 icon in memory from a local
-WoW client. A controller symbol appears if neither is available. The launcher
-does not include the game artwork in the app bundle.
+### Install the game
 
-The profile menu shows each saved profile’s expansion and version. Choose
-**Manage Profiles…** to rename, reorder, duplicate or remove profiles. Copies
-have independent launcher settings and share the underlying game files.
-Confirm removals and click **Save** to apply your changes. **Cancel** discards
-all edits. The launcher remembers the last selected profile.
-Existing built-in profiles with a game path, launcher, custom name or changed
-settings are kept as ordinary profiles. Unused templates remain available
-under **+**. Removing the last profile returns to the creation screen.
+1. Get the macOS launcher from [whitemane.gg](https://whitemane.gg/en/play),
+   install it and log in.
+2. Select your realm at the top.
+3. Install the game with the big button at the bottom left and wait for the
+   download to finish. The button then says **How to Play**. You can ignore that,
+   because you start the game from WoWSilicon.
 
-### Wrath graphics
+<p>
+  <img src="docs/assets/setup/whitemane-stormstout.png" alt="The Whitemane launcher on the Stormstout page, with the realm tab and the bottom left button marked" width="49%">
+  <img src="docs/assets/setup/whitemane-frostmourne.png" alt="The Whitemane launcher on the Frostmourne page, with the realm tab and the bottom left button marked" width="49%">
+</p>
 
-Each Wrath profile reads its own saved graphics from `WTF/Config.wtf` at
-startup, when selected, when Options opens and after game exit. An edit in
-Graphics updates only the corresponding game settings. Renderer and driver
-selection stay in the launcher. Profiles pointing to the same game folder
-share the settings saved by that client. The foreground and background FPS
-limits stay at the game’s defaults until you change them.
+Keep using the Whitemane launcher for game updates.
 
-### PandaSilicon options
+### Mists of Pandaria
 
-New profiles start borderless on the current display with High textures,
-16× filtering, VSync off, a 100 FPS foreground cap and view distance 600.
-In **Graphics**, select **Windowed** for a movable 1920 × 1080, 1600 × 900
-or 1280 × 720 window. The helper applies sizes that fit the available space.
+<img src="docs/assets/setup/mop-ready.png" alt="A MoP profile that is ready to play, with the plus button, Set/Change and Play marked" width="480">
 
-**Graphics** and **Audio** read saved values from the selected installation’s
-`WTF/Config.wtf`. The client can omit settings. **In Game** leaves a value
-under game control, and **Partial** means the file does not identify a unique
-texture preset. **Restore Defaults** applies the Panda defaults for that tab.
-**Clear Overrides** stops applying the selected tab’s game settings on future
-launches. It leaves the window mode and existing game file unchanged.
+1. In WoWSilicon, click **+**, or **Create Profile…** if this is your first profile.
+2. Enter a name, choose **PandaSilicon (5.4.8)** and click **Create**.
 
-### Launcher apps
+   <img src="docs/assets/setup/create-profile.png" alt="The Create Profile window with the name, PandaSilicon and Create marked" width="358">
 
-Choose **Options → General → Create Launcher App…** to make a small app that
-starts the selected profile’s game directly, for example from the Dock or
-Spotlight. It is created on your Mac and nothing is sent anywhere. The game path
-and launcher settings, including custom environment variables, stay in a local
-file under `~/Library/Application Support/WoWSilicon/Shortcuts`.
-A launcher always uses the current settings of its profile. If you remove the
-profile, it uses the settings from when you created the launcher.
-Create it again if you move WoWSilicon.
-It launches the game from a separate windowless instance. MoP uses its
-dedicated bottle and other games use the bottle currently set in Options.
-Shortcuts made by earlier builds still work if **Allow Running Scripts** is on
-in the Shortcuts app’s advanced settings.
+3. WoWSilicon usually finds the game by itself. If **Game Path** says **Not set**,
+   click **Set/Change** and choose `Wow-64-rebuffed.exe`, not `Wow-64.exe` or
+   `Wow.exe`.
 
-### Menu bar
+   <img src="docs/assets/setup/choose-client.png" alt="The file window with Wow-64-rebuffed.exe and Choose marked" width="560">
 
-The controller icon in the menu bar starts any profile, shows what is running
-and can Force Quit it. While it is on, closing the window keeps WoWSilicon
-open. Turn it off with **Options → General → Show in menu bar**, and closing
-the window quits the app.
+   > Whitemane’s default folder is hidden in Finder. In the file window press
+   > <kbd>⇧⌘G</kbd> and enter `~/Library/Games/Whitemane`.
 
-### Crash notice
+4. When it says **Ready**, click **Play**.
 
-While WoWSilicon is open, it tells you when a game crashes and can open the
-error log the game saved. If there is none, it looks for a crash in the Wine
-log of games started from the main window or the menu bar.
+### Wrath of the Lich King
 
-Wine logs of the last 10 launches are kept in `~/Library/Logs/WoWSilicon`, and
-for MoP in `~/Library/Logs/Whitemane-MoP`. **Options → General → Open Logs**
-shows them. With **Show Terminal** on, the output goes to Terminal instead.
-Nothing is sent anywhere.
+<img src="docs/assets/setup/wrath-patched.png" alt="A patched Wrath profile, with the plus button, Set/Change, Patch, Options and Play marked" width="480">
 
-### Settings and bottles
+1. Click **+** or **Create Profile…**. Enter a name, choose
+   **WrathSilicon (3.3.5a)** and click **Create**.
+2. Click **Set/Change** and choose `Wow.exe` in the `FrostmourneRebuffed` folder.
+   To get to the default folder, press <kbd>⇧⌘G</kbd> and enter
+   `~/Library/Games/Whitemane`.
+3. Click **Patch** and wait for **Applied**. This adds the files the game needs
+   to run on your Mac to its folder. **Unpatch** reverts it.
+4. Open **Options → General** and turn on **Whitemane Rebuffed compatibility**.
+   It fixes distorted HD character models and gear.
 
-The fork stores its settings in `~/Library/Application Support/WoWSilicon`, the
-same folder as the original app. On first launch it backs up existing settings
-there and moves in any from earlier fork builds (`WoWSilicon-MoP`).
-Existing Wrath profiles use the original game files and Wrath bottle.
-Changes made to the game folders apply to both launchers. Force Quit stops
-the selected bottle, including any other games using that same bottle.
+   <img src="docs/assets/setup/rebuffed-compatibility.png" alt="Options with Whitemane Rebuffed compatibility turned on and marked" width="600">
+
+5. Click **Play**.
+
+## 3. Warmane
+
+These steps are for Wrath of the Lich King.
+
+1. Download the Wrath client from [warmane.com/download](https://www.warmane.com/download).
+   Magnet links need a BitTorrent app. Use the Windows client, the one with
+   `Wow.exe`, not a Mac version.
+2. Move the finished game folder where you want to keep it, for example `~/Games`.
+3. In WoWSilicon, click **Create Profile…** or **+**. Enter a name, choose
+   **WrathSilicon (3.3.5a)** and click **Create**.
+4. Click **Set/Change** and choose `Wow.exe` in the game folder. Do not choose
+   `Launcher.exe`.
+5. Click **Patch** and wait for **Applied**. The window looks the same as in the
+   [Whitemane Wrath steps](#wrath-of-the-lich-king).
+6. Only if the client came from somewhere else: open **Options → Realmlist** and
+   set the server address to `logon.warmane.com`.
+7. Click **Play**. Log in with your Warmane account name, not your email address.
+
+## If something goes wrong
+
+- **macOS says the app is damaged or can’t be checked.** Run the `xattr` command
+  from [step 1](#1-install-wowsilicon) again. You need it after every new download.
+- **Play is greyed out.** Check that **Game Path** is set. A Wrath profile also has
+  to say **Applied**, and a MoP profile **Ready**.
+- **It says “Use PandaSilicon”.** The profile points to a MoP client. Create a
+  **PandaSilicon (5.4.8)** profile instead.
+- **The game crashes or does not start.** Open **Options → General → Open Logs**,
+  or **MoP Logs** in the main window for MoP. Then
+  [open an issue](https://github.com/m4chin3/WoWSilicon/issues) here, not on the
+  original project. Check logs for personal details before you attach them.
 
 ## Privacy and network use
 
-This fork has no telemetry, crash reporting or automatic update checks, and it
-never uploads logs. The launcher connects to the internet only when you:
+There is no telemetry, crash reporting or automatic update check. See
+[what uses the network](docs/reference.md#privacy-and-network-use).
 
-- click **Check for New Build**, which asks GitHub for this fork’s latest release
-- install, update or check addons, which contacts each addon’s Git host
-- install the Visual C++ runtime (Microsoft) or Wine Mono (downloaded by Wine)
-- install Rosetta or Git, which opens Apple’s installers
+## More
 
-Games, their own launchers and other programs you run in Wine make their own connections.
+- [Reference](docs/reference.md): graphics options, launcher apps, the menu bar
+  item, logs, settings and building from source
+- [Compatibility notes](docs/compatibility-fixes.md): what the fixes do, with
+  sources and limitations
+- [Credits](docs/reference.md#credits)
 
-The debug log in **Troubleshooting** is only copied to the clipboard. It hides
-account names in `Config.wtf` and environment variable values, but still lists
-folder paths, file names and realm settings. Check it before you share it.
-
-## Credits
-
-WoWSilicon builds on the work of these open-source projects:
-
-- [D9VK](https://github.com/Sikarugir-App/d9vk) — Direct3D 9 translation through Vulkan
-- [rosettax87_jit](https://github.com/Lifeisawful/rosettax87_jit) — accelerated x87 translation for Rosetta 2
-- [vanilla-tweaks](https://github.com/brndd/vanilla-tweaks) — quality-of-life patches for the Vanilla WoW client
-- [x87sidecar](https://github.com/athei/x87sidecar) — isolated, cooperative x87 acceleration
-- [MTLd3D](https://github.com/athei/mtld3d) — Direct3D 9 translation through Metal
-
-## Disclaimer
-
-WoWSilicon is not affiliated with or endorsed by Blizzard Entertainment.
-
-This project is not advocating the use of any private server. It is intended to help older client binaries run on Apple Silicon hardware in an efficient and performant way. The project maintainers are not liable for how the launcher is used.
+WoWSilicon is not affiliated with or endorsed by Blizzard Entertainment,
+Whitemane or Warmane. See the [disclaimer](docs/reference.md#disclaimer).
