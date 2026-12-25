@@ -34,9 +34,15 @@ xattr -cr /Applications/WoWSilicon.app
 
 ## Build on Apple Silicon
 
-Install WoWSilicon 3.2.2 in Applications for its Wine revision 17, audio helper
-and icon. Install Xcode and Rust for Apple Silicon. The bundled Wine loader
-requires macOS 26.2 or later and Rosetta. Run the following in this checkout.
+Everything comes from this repository and its pinned downloads. An installed
+WoWSilicon is not used. You need macOS 26.2 or later and:
+
+- Xcode
+- Rosetta: `softwareupdate --install-rosetta`
+- [Rust](https://rustup.rs) for Apple Silicon, whose linker builds the MoP window helper
+- mingw-w64, which builds the audio helper: `brew install mingw-w64`
+
+Then run:
 
 ```sh
 GIT_CONFIG_GLOBAL=/dev/null swift test
@@ -44,7 +50,9 @@ make bundle
 open .build/WoWSilicon.app
 ```
 
-Use `WOWSILICON_APP` for a different source app path. For subsequent builds,
+The first build downloads the Wine runtime (64 MB) into `.wine-runtime` and
+checks it against `Packaging/WineRuntime/artifact-lock.json`. Later builds reuse
+it. Set `WINE_RUNTIME_DIR` to use a runtime from another folder. For subsequent builds,
 move the previous app aside or run `tools/build-fork.sh /path/to/new.app`.
 The result is ad-hoc signed for local use. It never updates itself.
 

@@ -59,7 +59,7 @@ $(AUDIO_HELPER): $(AUDIO_HELPER_SRC)
 	@$(AUDIO_HELPER_CC) -std=c11 -Os -s -municode "$<" -o "$@" -lole32 -luuid -ldsound -ldxguid -lwinmm
 
 bundle:
-	@tools/build-fork.sh "$(APP_BUNDLE)"
+	@WINE_RUNTIME_DIR="$(WINE_RUNTIME_DIR)" tools/build-fork.sh "$(APP_BUNDLE)"
 
 dmg: bundle
 	@echo "Creating $(DMG_PATH)..."

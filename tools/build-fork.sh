@@ -1,12 +1,21 @@
 #!/bin/bash
-# Package the local SwiftPM fork. Never write to the source app or a Wine bottle.
+# Build and package the app from this checkout. Installed apps are never used.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base="${WOWSILICON_APP:-/Applications/WoWSilicon.app}/Contents"
+runtime="${WINE_RUNTIME_DIR:-$PWD/.wine-runtime}"
 dest="${1:-$PWD/.build/WoWSilicon.app}"
 [[ ! -e "$dest" && ! -L "$dest" ]] || { echo "Choose a new .app output path." >&2; exit 1; }
-[[ "$(plutil -extract CFBundleShortVersionString raw "$base/Info.plist")" == 3.2.2 ]]
-[[ "$(plutil -extract runtimeRevision raw "$base/Resources/Wine/share/wowsilicon/runtime-lock.json")" == 17 ]]
+need() { command -v "$1" >/dev/null 2>&1 || { echo "$1 not found. $2" >&2; exit 1; }; }
+need swift "Install Xcode."
+need jq "It comes with macOS 15 and later."
+need rustc "Install Rust from https://rustup.rs."
+need "${AUDIO_HELPER_CC:-i686-w64-mingw32-gcc}" "Install it with: brew install mingw-w64"
+if [[ -d "$runtime" ]]; then
+    tools/wine-runtime/validate.sh --runtime "$runtime"
+else
+    tools/wine-runtime/restore.sh --runtime "$runtime"
+fi
+make app_icon audio_helper
 swift build -c release
 bin="$(swift build -c release --show-bin-path)"
 work="$(mktemp -d "$PWD/.build/personal.XXXXXXXX")"
@@ -14,14 +23,14 @@ app="$work/WoWSilicon.app"
 res="$app/Contents/Resources"
 bundle="$res/WoWSilicon-swift_WoWSiliconSwift.bundle"
 patch="$bundle/Patching"
-mkdir -p "$app/Contents/MacOS" "$bundle"
+mkdir -p "$app/Contents/MacOS" "$bundle" "$res/Audio"
 cp Packaging/Info.plist "$app/Contents/"
 cp "$bin/WoWSilicon" "$app/Contents/MacOS/"
 # Debug entries hold absolute build paths. Keep them out of shared builds.
 strip -S "$app/Contents/MacOS/WoWSilicon"
-for name in Wine Audio turtle.icns; do
-    ditto "$base/Resources/$name" "$res/$name"
-done
+ditto "$runtime" "$res/Wine"
+cp .build/audio-helper/wowsilicon-audio.exe "$res/Audio/"
+cp .build/turtle.icns "$res/"
 ditto Sources/WoWSiliconSwift/Resources/Icons "$bundle/Icons"
 ditto Sources/WoWSiliconSwift/Resources/Patching "$patch"
 tools/build_mop_window.sh "$res"
@@ -39,7 +48,7 @@ if grep -rlaF "$HOME/" "$app"; then
     echo "The app contains paths from this Mac." >&2
     exit 1
 fi
-# Only sign the outer app. The original loader must keep its own entitlements.
+# Only sign the outer app. The bundled rosettax87 loader must keep its own entitlements.
 codesign --sign - --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
 verify_fixes
