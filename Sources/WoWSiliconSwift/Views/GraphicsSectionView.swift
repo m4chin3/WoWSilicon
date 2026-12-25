@@ -113,17 +113,16 @@ struct GraphicsSectionView: View {
                     : "Uses the bundled macOS D9VK Direct3D 9 renderer.")
         }
         if settings.backend == .mtld3d {
-            return "Experimental Metal backend. Some WoW clients or configurations may have rendering issues or crashes."
+            return "Default Metal-based backend. If a game has rendering issues or crashes, try DXVK."
         }
         if settings.vulkanDriver == .kosmicKrisp {
             return "DXVK 3.1 through the experimental Metal 4 Vulkan driver. Requires macOS 26 or newer."
         }
-        return "Default Vulkan-based backend with broad compatibility. MTLD3D is required for HDR mode."
+        return "Vulkan-based backend. Whitemane Rebuffed does not start with it. MTLD3D is required for HDR mode."
     }
 
     private var backendHelpIsWarning: Bool {
-        settings.backend == .mtld3d
-            || (settings.backend == .d9vk && !settings.vulkanDriver.isSupportedOnCurrentMacOS)
+        settings.backend == .d9vk && !settings.vulkanDriver.isSupportedOnCurrentMacOS
     }
 
     private func vulkanDriverLabel(_ driver: VulkanDriver) -> String {

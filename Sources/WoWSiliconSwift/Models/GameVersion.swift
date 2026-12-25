@@ -718,6 +718,10 @@ struct VersionManager: Codable, Sendable {
         // The old unconfigured Panda placeholder had no overrides. Keep that
         // migration baseline separate from the defaults for new profiles.
         templates["pandasilicon"]?.settings.mopOptions = .pandaDefaults
+        // Whitemane Rebuffed cannot start with DXVK on MoltenVK. Saved profiles keep their choice.
+        for id in ["vanillasilicon", "burningsilicon", "wrathsilicon"] {
+            templates[id]?.settings.graphicsSettings.backend = .mtld3d
+        }
         templates[genericD3D9TemplateID] = genericD3D9Template
         return templates
     }()

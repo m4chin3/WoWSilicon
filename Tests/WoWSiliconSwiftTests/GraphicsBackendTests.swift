@@ -34,6 +34,17 @@ final class GraphicsBackendTests: XCTestCase {
         XCTAssertEqual(settings.backend.wineDLLOverride, "d3d9=n")
     }
 
+    func testNewWoWProfilesUseMTLD3D() throws {
+        for id in ["vanillasilicon", "burningsilicon", "wrathsilicon"] {
+            var manager = VersionManager.makeDefault()
+            manager.addProfile(name: "New", templateID: id)
+            XCTAssertEqual(manager.currentVersion?.settings.graphicsSettings.backend, .mtld3d, id)
+            // The migration baseline has to keep matching unused templates from the original app.
+            XCTAssertEqual(VersionManager.defaultVersions[id]?.settings.graphicsSettings.backend, .d9vk, id)
+        }
+        XCTAssertEqual(VersionManager.genericD3D9Template.settings.graphicsSettings.backend, .d9vk)
+    }
+
     func testKosmicKrispManifestName() {
         XCTAssertEqual(VulkanDriver.kosmicKrisp.manifestFileName, "KosmicKrisp_icd.json")
     }
