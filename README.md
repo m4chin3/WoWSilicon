@@ -43,6 +43,10 @@ your games.
    It removes the download quarantine from this one app.
 4. Open WoWSilicon.
 
+The first time you start a game, Wine sets itself up, so it takes longer. If a
+**Wine Mono Installer** window appears, click **Install**. It is a
+download of about 83 MB. MTLD3D and Wine itself are already in the app.
+
 ## 2. Whitemane
 
 These steps cover two realms: **Stormstout** (Mists of Pandaria) and

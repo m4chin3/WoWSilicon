@@ -145,6 +145,7 @@ never uploads logs. The launcher connects to the internet only when you:
 - click **Check for New Build**, which asks GitHub for this fork’s latest release
 - install, update or check addons, which contacts each addon’s Git host
 - install the Visual C++ runtime (Microsoft) or Wine Mono (downloaded by Wine)
+- start a game for the first time, when Wine may offer to download Wine Mono
 - install Rosetta or Git, which opens Apple’s installers
 
 Games, their own launchers and other programs you run in Wine make their own connections.
