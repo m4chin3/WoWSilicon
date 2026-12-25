@@ -65,12 +65,10 @@ enum WineProcessMonitor {
             .contains { path.hasPrefix($0.lowercased() + "/") }
     }
 
-    static func currentProcessIDs() -> Set<Int32>? {
-        processIDs(applicationProcessesOnly: false)
-    }
-
     static func currentApplicationProcessIDs() -> Set<Int32>? {
-        processIDs(applicationProcessesOnly: true)
+        guard let processList = processList() else { return nil }
+        let root = BundledWineRuntime.rootURL()?.path
+        return applicationProcessIDs(in: processList, runtimeRoot: root) { isRunningBundledWine($0, root: root) }
     }
 
     /// Wine processes that belong to one bottle, optionally only those running `executable`.
@@ -119,15 +117,6 @@ enum WineProcessMonitor {
             return nil
         }
         return result.stdout
-    }
-
-    private static func processIDs(applicationProcessesOnly: Bool) -> Set<Int32>? {
-        guard let processList = processList() else { return nil }
-        let root = BundledWineRuntime.rootURL()?.path
-        let runsWine: (Int32) -> Bool = { isRunningBundledWine($0, root: root) }
-        return applicationProcessesOnly
-            ? applicationProcessIDs(in: processList, runtimeRoot: root, runsWine: runsWine)
-            : processIDs(in: processList, runtimeRoot: root, runsWine: runsWine)
     }
 
     static func processIDs(
