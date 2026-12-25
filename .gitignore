@@ -1,11 +1,8 @@
 # Xcode
 xcuserdata/
 
-# Tuist
+# Build output
 .build/
-Derived/
-*.xcodeproj
-*.xcworkspace
 
 # macOS
 .DS_Store

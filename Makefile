@@ -34,10 +34,6 @@ debug:
 	@echo "Building debug binary..."
 	$(SWIFT_BUILD) -c debug
 
-xcode:
-	@echo "Opening Xcode project..."
-	tuist generate
-
 run: bundle
 	@echo "Launching $(APP_NAME).app..."
 	open "$(APP_BUNDLE)"
