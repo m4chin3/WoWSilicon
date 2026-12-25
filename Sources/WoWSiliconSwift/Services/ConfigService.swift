@@ -61,6 +61,15 @@ struct ConfigService {
         }
         if changed(\.refreshRate) { set("gxRefresh", String(gs.refreshRate)) }
         if changed(\.vsync) { set("gxVSync", gs.vsync ? "1" : "0") }
+        if version.isWrath {
+            for (key, path) in fpsLimits where changed(path) {
+                if let limit = gs[keyPath: path] {
+                    set(key, String(limit))
+                } else if previous != nil {
+                    remove(key)
+                }
+            }
+        }
         if changed(\.multisampling) {
             if let samples = gs.multisampling.configValue {
                 set("gxMultisample", String(samples))
@@ -176,6 +185,14 @@ struct ConfigService {
             gs.vsync = v == "1"
         }
 
+        // The game leaves these out while they have its default value.
+        if version.isWrath {
+            for (key, path) in fpsLimits {
+                gs[keyPath: path] = readSetting(content: content, key: key)
+                    .flatMap(Double.init).flatMap { Int(exactly: $0.rounded()) }.flatMap { $0 >= 0 ? $0 : nil }
+            }
+        }
+
         // Multisampling
         if let v = readSetting(content: content, key: "gxMultisample"), let n = Int(v) {
             switch n {
@@ -245,6 +262,10 @@ struct ConfigService {
     }
 
     // MARK: - Version-specific helpers
+
+    private static var fpsLimits: [(String, WritableKeyPath<GraphicsSettings, Int?>)] {
+        [("maxFPS", \.maxFPS), ("maxFPSBk", \.maxFPSBackground)]
+    }
 
     private static func applyTextureFiltering(
         version: GameVersion,

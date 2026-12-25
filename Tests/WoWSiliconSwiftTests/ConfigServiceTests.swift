@@ -170,6 +170,40 @@ final class ConfigServiceTests: XCTestCase {
         XCTAssertEqual(try configContent(in: root), original.replacingOccurrences(of: "gxVSync \"0\"", with: "gxVSync \"1\""))
     }
 
+    func testWrathFPSLimitsFollowConfigAndOnlyChangeWhenEdited() throws {
+        let root = try makeTemporaryDirectory()
+        let folder = root.appendingPathComponent("WTF")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("Config.wtf")
+        try "SET maxFPSBk \"15\"\r\nSET farclip \"777\"\r\n".write(to: url, atomically: true, encoding: .utf8)
+        var profile = makeVersion(wowVersion: "3.3.5a", gamePath: root.path, settings: GraphicsSettings(maxFPS: 90))
+
+        // A missing value means the game's default, not the one saved in the launcher.
+        var saved = ConfigService.readGraphicsSettings(for: profile)
+        XCTAssertNil(saved.maxFPS)
+        XCTAssertEqual(saved.maxFPSBackground, 15)
+
+        profile.settings.graphicsSettings = saved
+        profile.settings.graphicsSettings.maxFPS = 0
+        try ConfigService.applyGraphicsSettings(for: profile, previous: saved)
+        XCTAssertEqual(try configContent(in: root), "SET maxFPSBk \"15\"\r\nSET farclip \"777\"\r\nSET maxFPS \"0\"\r\n")
+
+        saved = ConfigService.readGraphicsSettings(for: profile)
+        XCTAssertEqual(saved.maxFPS, 0)
+        profile.settings.graphicsSettings.maxFPSBackground = nil
+        try ConfigService.applyGraphicsSettings(for: profile, previous: saved)
+        XCTAssertNil(ConfigService.readGraphicsSettings(for: profile).maxFPSBackground)
+        XCTAssertEqual(ConfigService.readGraphicsSettings(for: profile).maxFPS, 0)
+        XCTAssertEqual(try JSONDecoder().decode(GraphicsSettings.self, from: JSONEncoder().encode(saved)), saved)
+
+        // Applying a whole profile leaves limits it does not set, and other clients never get them.
+        try "SET maxFPS \"60\"\r\n".write(to: url, atomically: true, encoding: .utf8)
+        try ConfigService.applyGraphicsSettings(for: makeVersion(wowVersion: "3.3.5a", gamePath: root.path))
+        XCTAssertTrue(try configContent(in: root).contains("SET maxFPS \"60\""))
+        try ConfigService.applyGraphicsSettings(for: makeVersion(wowVersion: "2.4.3", gamePath: root.path, settings: GraphicsSettings(maxFPS: 90)))
+        XCTAssertTrue(try configContent(in: root).contains("SET maxFPS \"60\""))
+    }
+
     private func makeVersion(
         wowVersion: String,
         gamePath: String,

@@ -154,6 +154,9 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
     var resolution: String
     var refreshRate: Int
     var vsync: Bool
+    // Wrath only. Without a value the game uses its own default, 0 means no limit.
+    var maxFPS: Int?
+    var maxFPSBackground: Int?
     var multisampling: Multisampling
     // Older launchers sharing versions.json reject unknown enum strings.
     // Store intermediate filtering levels using the numeric game key instead.
@@ -204,9 +207,12 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
     ]
 
     static let commonRefreshRates = [30, 60, 120, 144, 165, 240]
+    static let commonFPSLimits = [30, 60, 90, 100, 120, 144, 165, 240, 0]
+    static let commonBackgroundFPSLimits = [10, 15, 30, 60]
 
     enum CodingKeys: String, CodingKey {
         case backend, vulkanDriver, hdrEnabled, windowMode, resolution, refreshRate, vsync, multisampling
+        case maxFPS, maxFPSBackground
         case legacyFiltering = "textureFiltering"
         case textureFilteringMode, specular, projectedTextures
         case viewDistance, groundEffectDensity, weatherDensity, particleDensity, shadowQuality
@@ -220,6 +226,8 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
         resolution: String = "",
         refreshRate: Int = 60,
         vsync: Bool = false,
+        maxFPS: Int? = nil,
+        maxFPSBackground: Int? = nil,
         multisampling: Multisampling = .x2,
         textureFiltering: TextureFiltering = .anisotropicX16,
         specular: Bool = true,
@@ -237,6 +245,8 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
         self.resolution = resolution
         self.refreshRate = refreshRate
         self.vsync = vsync
+        self.maxFPS = maxFPS
+        self.maxFPSBackground = maxFPSBackground
         self.multisampling = multisampling
         self.specular = specular
         self.projectedTextures = projectedTextures
@@ -257,6 +267,8 @@ struct GraphicsSettings: Codable, Equatable, Sendable {
         resolution = try c.decodeIfPresent(String.self, forKey: .resolution) ?? ""
         refreshRate = try c.decodeIfPresent(Int.self, forKey: .refreshRate) ?? 60
         vsync = try c.decodeIfPresent(Bool.self, forKey: .vsync) ?? false
+        maxFPS = try c.decodeIfPresent(Int.self, forKey: .maxFPS)
+        maxFPSBackground = try c.decodeIfPresent(Int.self, forKey: .maxFPSBackground)
         multisampling = try c.decodeIfPresent(Multisampling.self, forKey: .multisampling) ?? .x2
         specular = try c.decodeIfPresent(Bool.self, forKey: .specular) ?? true
         projectedTextures = try c.decodeIfPresent(Bool.self, forKey: .projectedTextures) ?? true

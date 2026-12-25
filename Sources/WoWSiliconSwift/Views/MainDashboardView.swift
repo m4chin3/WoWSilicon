@@ -150,6 +150,16 @@ struct MainDashboardView: View {
         } message: {
             Text(patchAlertMessage)
         }
+        .alert(
+            viewModel.crashNotice?.title ?? "",
+            isPresented: Binding(get: { viewModel.crashNotice != nil }, set: { if !$0 { viewModel.crashNotice = nil } }),
+            presenting: viewModel.crashNotice
+        ) { notice in
+            Button("Open Error Log") { NSWorkspace.shared.open(notice.log.url) }
+            Button("Close", role: .cancel) { }
+        } message: { notice in
+            Text(notice.message)
+        }
         .sheet(item: $troubleshootingViewModel) { vm in
             TroubleshootingView(viewModel: vm) {
                 troubleshootingViewModel = nil
@@ -338,7 +348,7 @@ struct HeaderView: View {
         VStack(spacing: 16) {
             LogoView()
 
-            AppVersionBadge(version: appVersion)
+            AppVersionBadge(version: appVersion, build: appBuild)
 
             HStack(spacing: 8) {
                 Button {
@@ -757,14 +767,23 @@ private struct VersionMenuLabel: View {
 
 private struct AppVersionBadge: View {
     let version: String
+    let build: String?
 
     var body: some View {
-        Text("\(version)")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(Color.accentColor)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color(nsColor: .controlBackgroundColor).opacity(0.8), in: .capsule)
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(version)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+            if let build {
+                Text(build)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Build \(build)")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.8), in: .capsule)
     }
 }
 

@@ -82,7 +82,8 @@ Each Wrath profile reads its own saved graphics from `WTF/Config.wtf` at
 startup, when selected, when Options opens and after game exit. An edit in
 Graphics updates only the corresponding game settings. Renderer and driver
 selection stay in the launcher. Profiles pointing to the same game folder
-share the settings saved by that client.
+share the settings saved by that client. The foreground and background FPS
+limits stay at the game’s defaults until you change them.
 
 ### PandaSilicon options
 
@@ -111,6 +112,11 @@ It launches the game from a separate windowless instance. MoP uses its
 dedicated bottle and other games use the bottle currently set in Options.
 Shortcuts made by earlier builds still work if **Allow Running Scripts** is on
 in the Shortcuts app’s advanced settings.
+
+### Crash notice
+
+While WoWSilicon is open, it tells you when a game crashes and saves an error
+log, and can open that log. Nothing is sent anywhere.
 
 ### Settings and bottles
 

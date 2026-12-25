@@ -65,6 +65,9 @@ final class MainDashboardViewModel: ObservableObject {
     @Published private var wineApplicationCommands: [String] = []
     // Launching returns before the game is listed, so stay busy until it is.
     @Published private var startingGame: (id: String, until: Date)?
+    @Published var crashNotice: GameCrashNotice?
+    private var crashWatch = GameCrashWatch()
+    private var lastCrashLog: URL?
 
     var isCurrentGameRunning: Bool {
         guard let currentVersion else { return false }
@@ -338,6 +341,9 @@ final class MainDashboardViewModel: ObservableObject {
                 if wineProcessCount > 0, commands.isEmpty { refreshWrathProfiles() }
                 if wineProcessCount != commands.count { wineProcessCount = commands.count }
                 if wineApplicationCommands != commands.sorted() { wineApplicationCommands = commands.sorted() }
+                for session in crashWatch.update(running: versions.filter(isGameRunning), at: Date()) {
+                    _ = await reportCrash(profileName: session.profileName, folder: session.folder, since: session.started)
+                }
             }
             if let starting = startingGame,
                Date() > starting.until || versionManager.versions[starting.id].map(isGameRunning) != false {
@@ -361,6 +367,18 @@ final class MainDashboardViewModel: ObservableObject {
         }
     }
 
+    /// Shows a notice if the game saved an error log since `start`. Returns whether it did.
+    private func reportCrash(profileName: String, folder: URL, since start: Date) async -> Bool {
+        let log = await Task.detached(priority: .utility) { GameErrorLog.latest(in: folder, since: start) }.value
+        guard let log else { return false }
+        crashWatch.stop(folder: folder)
+        guard log.url != lastCrashLog else { return true }
+        lastCrashLog = log.url
+        crashNotice = GameCrashNotice(profileName: profileName, log: log)
+        NSApp.requestUserAttention(.informationalRequest)
+        return true
+    }
+
     static func wineProcessPollingIntervalSeconds(
         processCount: Int,
         isLaunchOrShutdownActive: Bool
@@ -377,6 +395,7 @@ final class MainDashboardViewModel: ObservableObject {
             || isForceQuittingWine
             || isLauncherLoading
             || startingGame != nil
+            || crashWatch.isWaitingForLog
             || (isMoPRunning && wineProcessCount == 0)
     }
 
@@ -712,6 +731,8 @@ final class MainDashboardViewModel: ObservableObject {
         if currentVersion.isMoP {
             guard !isMoPRunning else { return }
             isMoPRunning = true
+            let started = Date()
+            crashWatch.start(currentVersion, at: started)
             Task { [weak self] in
                 guard let self else { return }
                 defer {
@@ -723,6 +744,8 @@ final class MainDashboardViewModel: ObservableObject {
                 } catch {
                     // Force Quit makes the game exit with an error, which is expected.
                     guard !self.isForceQuittingWine else { return }
+                    if let folder = currentVersion.gameDirectoryURL,
+                       await self.reportCrash(profileName: currentVersion.displayName, folder: folder, since: started) { return }
                     self.patchFeedback = PatchFeedback(title: "MoP Launch", message: error.localizedDescription, isError: true)
                 }
             }
@@ -794,6 +817,7 @@ final class MainDashboardViewModel: ObservableObject {
         switch outcome {
         case .started:
             startingGame = (version.id, Date().addingTimeInterval(20))
+            crashWatch.start(version, at: Date())
         case .versionMismatch(let base, let tweaked):
             versionMismatchData = (base, tweaked)
             shouldShowVersionMismatchPrompt = true

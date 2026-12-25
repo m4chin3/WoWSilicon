@@ -60,6 +60,14 @@ struct GraphicsSectionView: View {
                         refreshRateRow
                         Divider()
                         toggleRow("VSync", isOn: $settings.vsync)
+                        if isWrath {
+                            Divider()
+                            fpsLimitRow("Foreground FPS Limit", selection: $settings.maxFPS,
+                                        options: GraphicsSettings.commonFPSLimits, gameDefault: 200)
+                            Divider()
+                            fpsLimitRow("Background FPS Limit", selection: $settings.maxFPSBackground,
+                                        options: GraphicsSettings.commonBackgroundFPSLimits, gameDefault: 30)
+                        }
                     }
                 }
 
@@ -196,6 +204,24 @@ struct GraphicsSectionView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+    }
+
+    private func fpsLimitRow(
+        _ title: String, selection: Binding<Int?>, options: [Int], gameDefault: Int
+    ) -> some View {
+        GraphicsSettingRow(title: title) {
+            Picker(title, selection: selection) {
+                Text("Game Default (\(gameDefault))").tag(Int?.none)
+                if let limit = selection.wrappedValue, !options.contains(limit) {
+                    Text(limit == 0 ? "Unlimited" : "\(limit)").tag(Int?.some(limit))
+                }
+                ForEach(options, id: \.self) { limit in
+                    Text(limit == 0 ? "Unlimited" : "\(limit)").tag(Int?.some(limit))
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
     }
 
     private var viewDistanceRow: some View {
